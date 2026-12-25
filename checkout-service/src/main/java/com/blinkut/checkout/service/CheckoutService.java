@@ -13,6 +13,8 @@ import com.blinkut.contracts.api.ReservationView;
 import com.blinkut.contracts.event.EventTypes;
 import com.blinkut.contracts.event.ReleaseReasons;
 import com.blinkut.platform.api.ApiException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -24,6 +26,8 @@ import java.util.UUID;
 
 @Service
 public class CheckoutService {
+
+    private static final Logger log = LoggerFactory.getLogger(CheckoutService.class);
 
     private final CheckoutRepository repository;
     private final OutboxWriter outboxWriter;
@@ -106,30 +110,74 @@ public class CheckoutService {
         if (order.paymentId() != null) {
             transactionTemplate.executeWithoutResult(status -> repository.attachPayment(order.id(), order.paymentId()));
         }
-        try {
-            inventoryClient.confirm(order.reservationId().toString());
-        } catch (ApiException ex) {
-            ReservationView current = inventoryClient.get(order.reservationId().toString());
-            if ("CONFIRMED".equals(current.status())) {
-                markConfirmed(order);
-                return;
+        ApiException lastFailure = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                inventoryClient.confirm(order.reservationId().toString());
+                lastFailure = null;
+                break;
+            } catch (ApiException ex) {
+                lastFailure = ex;
+                ReservationView current = inventoryClient.get(order.reservationId().toString());
+                if ("CONFIRMED".equals(current.status())) {
+                    lastFailure = null;
+                    break;
+                }
+                if ("RELEASED".equals(current.status())) {
+                    metrics.confirmFailedAfterPay();
+                    log.error("Paid order {} lost its reservation; refunding", order.id());
+                    refundAndFail(order, ReleaseReasons.CHECKOUT_FAILED);
+                    return;
+                }
+                if (attempt < 3) {
+                    sleepQuietly(50L * attempt);
+                }
             }
-            if ("RELEASED".equals(current.status())) {
-                refundAndFail(order, ReleaseReasons.CHECKOUT_FAILED);
-                return;
-            }
-            throw ex;
         }
-        markConfirmed(order);
+        if (lastFailure != null) {
+            throw lastFailure;
+        }
+        OrderRecord latest = repository.findById(order.id()).orElse(order);
+        if (OrderRecord.FAILED.equals(latest.status())) {
+            metrics.confirmFailedAfterPay();
+            log.error("Order {} failed after inventory confirm; refunding payment", latest.id());
+            if (latest.paymentId() != null) {
+                paymentClient.refund(latest.paymentId());
+            }
+            refundLateSuccess(latest);
+            return;
+        }
+        markConfirmed(latest);
     }
 
     public void failPending(OrderRecord order, String reason) {
-        inventoryClient.release(order.reservationId().toString(), reason);
-        markFailed(order, reason);
+        OrderRecord latest = repository.findById(order.id()).orElse(order);
+        if (!OrderRecord.PENDING.equals(latest.status())) {
+            return;
+        }
+        try {
+            inventoryClient.release(latest.reservationId().toString(), reason);
+        } catch (ApiException ex) {
+            ReservationView current = inventoryClient.get(latest.reservationId().toString());
+            if ("CONFIRMED".equals(current.status())) {
+                markConfirmed(latest);
+                return;
+            }
+            if (!"RELEASED".equals(current.status())) {
+                throw ex;
+            }
+        }
+        ReservationView current = inventoryClient.get(latest.reservationId().toString());
+        if ("CONFIRMED".equals(current.status())) {
+            markConfirmed(latest);
+            return;
+        }
+        markFailed(latest, reason);
     }
 
     public void refundLateSuccess(OrderRecord order) {
         if (order.paymentId() != null) {
+            transactionTemplate.executeWithoutResult(status -> repository.attachPayment(order.id(), order.paymentId()));
             paymentClient.refund(order.paymentId());
         }
         transactionTemplate.executeWithoutResult(status -> {
@@ -162,6 +210,9 @@ public class CheckoutService {
         try {
             inventoryClient.hold(order.reservationId().toString(), order.userId(), order.id().toString());
         } catch (ApiException ex) {
+            if (ex.status().is5xxServerError()) {
+                throw ex;
+            }
             failPending(order, ReleaseReasons.CHECKOUT_FAILED);
             throw ex;
         }
@@ -169,13 +220,17 @@ public class CheckoutService {
             PaymentResponse payment;
             try {
                 payment = paymentClient.create(order.id().toString(), order.amount());
-            } catch (RuntimeException ex) {
+            } catch (ApiException ex) {
+                if (ex.status().is5xxServerError()) {
+                    throw ex;
+                }
                 failPending(order, ReleaseReasons.CHECKOUT_FAILED);
                 throw ex;
+            } catch (RuntimeException ex) {
+                throw ApiException.unavailable("Payment create failed");
             }
             if (payment == null || payment.id() == null) {
-                failPending(order, ReleaseReasons.CHECKOUT_FAILED);
-                throw ApiException.conflict("Payment create failed");
+                throw ApiException.unavailable("Payment create failed");
             }
             UUID orderId = order.id();
             String paymentId = payment.id();
@@ -283,6 +338,14 @@ public class CheckoutService {
         }
         markFailed(order, reason);
         refundLateSuccess(repository.findById(order.id()).orElse(order));
+    }
+
+    private static void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static void requireOwner(OrderRecord order, String userId) {

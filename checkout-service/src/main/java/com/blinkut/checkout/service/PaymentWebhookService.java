@@ -69,11 +69,21 @@ public class PaymentWebhookService {
         }
 
         if ("SUCCEEDED".equals(request.status())) {
+            if (repository.webhookProcessed(request.paymentId(), "SUCCEEDED")
+                    && !OrderRecord.PENDING.equals(order.status())) {
+                metrics.webhookAccepted();
+                return;
+            }
             onSuccess(order, request.paymentId());
             metrics.webhookAccepted();
             return;
         }
         if ("FAILED".equals(request.status())) {
+            if (repository.webhookProcessed(request.paymentId(), "FAILED")
+                    && !OrderRecord.PENDING.equals(order.status())) {
+                metrics.webhookAccepted();
+                return;
+            }
             onFailure(order, request.paymentId());
             metrics.webhookAccepted();
             return;

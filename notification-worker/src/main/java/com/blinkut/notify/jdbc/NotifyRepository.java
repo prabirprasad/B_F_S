@@ -108,12 +108,32 @@ public class NotifyRepository {
         );
     }
 
+    public Optional<NotificationRecord> claimForSend(UUID id) {
+        List<NotificationRecord> rows = jdbc.query(
+                """
+                UPDATE notify.notifications
+                   SET status = 'SENDING',
+                       claimed_at = now()
+                 WHERE id = :id
+                   AND (
+                        status IN ('PENDING', 'FAILED')
+                        OR (status = 'SENDING' AND claimed_at < now() - interval '30 seconds')
+                   )
+                RETURNING *
+                """,
+                new MapSqlParameterSource("id", id),
+                MAPPER
+        );
+        return rows.stream().findFirst();
+    }
+
     public void markSent(UUID id) {
         jdbc.update(
                 """
                 UPDATE notify.notifications
-                   SET status = 'SENT', sent_at = now(), last_error = NULL
+                   SET status = 'SENT', sent_at = now(), last_error = NULL, claimed_at = NULL
                  WHERE id = :id
+                   AND status = 'SENDING'
                 """,
                 new MapSqlParameterSource("id", id)
         );
@@ -123,7 +143,7 @@ public class NotifyRepository {
         jdbc.update(
                 """
                 UPDATE notify.notifications
-                   SET status = 'FAILED', attempts = attempts + 1, last_error = :error
+                   SET status = 'FAILED', attempts = attempts + 1, last_error = :error, claimed_at = NULL
                  WHERE id = :id
                 """,
                 new MapSqlParameterSource().addValue("id", id).addValue("error", error)
@@ -146,7 +166,7 @@ public class NotifyRepository {
         jdbc.update(
                 """
                 UPDATE notify.notifications
-                   SET status = 'PENDING', attempts = 0, last_error = NULL, sent_at = NULL
+                   SET status = 'PENDING', attempts = 0, last_error = NULL, sent_at = NULL, claimed_at = NULL
                  WHERE id = :id
                 """,
                 new MapSqlParameterSource("id", id)
@@ -162,6 +182,7 @@ public class NotifyRepository {
                 """
                 SELECT * FROM notify.notifications
                  WHERE status IN ('PENDING', 'FAILED')
+                    OR (status = 'SENDING' AND claimed_at < now() - interval '30 seconds')
                  ORDER BY created_at
                  LIMIT :limit
                 """,

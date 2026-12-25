@@ -14,7 +14,7 @@ The page can:
 
 - seed a local store with `POST /api/eval/setup` when `EVAL_ENABLED=true`
 - list catalog products for a store
-- reserve, then checkout with a fresh `Idempotency-Key`
+- reserve, then checkout with an `Idempotency-Key` that is reused if checkout is retried
 - reserve from the nearest store that still has stock
 - show waiting-room position and retry after `429`
 - poll `GET /api/orders/{id}` until `CONFIRMED` or `FAILED`

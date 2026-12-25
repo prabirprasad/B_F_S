@@ -6,8 +6,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -22,7 +24,10 @@ public class OutboxBackpressure {
 
     public OutboxBackpressure(GatewayProperties properties) {
         this.properties = properties;
-        this.restClient = RestClient.builder().build();
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofMillis(200));
+        factory.setReadTimeout(Duration.ofMillis(500));
+        this.restClient = RestClient.builder().requestFactory(factory).build();
     }
 
     public boolean shedding() {
@@ -33,6 +38,9 @@ public class OutboxBackpressure {
     public void poll() {
         int inventoryLag = unpublished(properties.inventoryBaseUrl());
         int checkoutLag = unpublished(properties.checkoutBaseUrl());
+        if (inventoryLag < 0 || checkoutLag < 0) {
+            return;
+        }
         boolean lagging = inventoryLag > properties.outboxLagThreshold()
                 || checkoutLag > properties.outboxLagThreshold();
         shedding.set(lagging);
@@ -49,11 +57,11 @@ public class OutboxBackpressure {
                     .retrieve()
                     .body(Map.class);
             if (body == null || body.get("unpublished") == null) {
-                return 0;
+                return -1;
             }
             return Integer.parseInt(body.get("unpublished").toString());
         } catch (RuntimeException ex) {
-            return 0;
+            return -1;
         }
     }
 }

@@ -24,7 +24,26 @@ public class CatalogQueryService {
     }
 
     public StoreProductsResponse getStoreProducts(String storeId) {
-        return cache.get(storeId).orElseGet(() -> loadAndCache(storeId));
+        return cache.get(storeId)
+                .map(this::withCurrentStockStatus)
+                .orElseGet(() -> loadAndCache(storeId));
+    }
+
+    private StoreProductsResponse withCurrentStockStatus(StoreProductsResponse cached) {
+        boolean lagging = repository.isProjectionLagging(properties.lagThresholdSeconds());
+        String stockStatus = lagging ? "APPROXIMATE" : "FRESH";
+        return new StoreProductsResponse(
+                cached.storeId(),
+                cached.products().stream()
+                        .map(product -> new StoreProductsResponse.ProductView(
+                                product.productId(),
+                                product.name(),
+                                product.price(),
+                                product.available(),
+                                stockStatus
+                        ))
+                        .toList()
+        );
     }
 
     private StoreProductsResponse loadAndCache(String storeId) {

@@ -6,6 +6,7 @@ image:
 evalEnabled: true
 tokenSecret: dev-token-secret-change-me-please-32b
 internalToken: dev-internal-token
+paymentWebhookSecret: whsec_aiopen_r2_test
 
 postgres:
   enabled: true

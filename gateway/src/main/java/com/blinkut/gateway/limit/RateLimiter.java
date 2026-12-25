@@ -22,14 +22,18 @@ public class RateLimiter {
 
     public boolean allowUser(String userId, boolean catalog) {
         int limit = catalog ? properties.catalogUserRateLimitPerSecond() : properties.userRateLimitPerSecond();
-        return allow("gw:rl:user:" + userId, limit);
+        return allow("gw:rl:user:" + userId, limit, catalog);
     }
 
     public boolean allowIp(String ip) {
-        return allow("gw:rl:ip:" + ip, properties.ipRateLimitPerSecond());
+        return allowIp(ip, false);
     }
 
-    boolean allow(String prefix, int limit) {
+    public boolean allowIp(String ip, boolean failOpen) {
+        return allow("gw:rl:ip:" + ip, properties.ipRateLimitPerSecond(), failOpen);
+    }
+
+    boolean allow(String prefix, int limit, boolean failOpen) {
         if (limit <= 0) {
             return true;
         }
@@ -42,7 +46,7 @@ public class RateLimiter {
             }
             return count == null || count <= limit;
         } catch (RuntimeException ex) {
-            return true;
+            return failOpen;
         }
     }
 }

@@ -281,6 +281,7 @@ public class InventoryRepository {
                    AND expires_at <= now()
                  ORDER BY expires_at
                  LIMIT :limit
+                 FOR UPDATE SKIP LOCKED
                 """,
                 new MapSqlParameterSource("limit", limit),
                 (rs, rowNum) -> rs.getObject("id", UUID.class)
@@ -317,6 +318,7 @@ public class InventoryRepository {
                        updated_at = now()
                  WHERE id = :id
                    AND status = 'HELD'
+                   AND expires_at > now()
                 RETURNING id, store_id, product_id, user_id, qty, status, order_id, release_reason, expires_at
                 """,
                 new MapSqlParameterSource("id", id),
@@ -374,11 +376,18 @@ public class InventoryRepository {
     public int oversellCount() {
         Integer count = jdbc.queryForObject(
                 """
-                SELECT COUNT(*) FROM inventory.stock_items
-                 WHERE available < 0
-                    OR reserved < 0
-                    OR on_hand < 0
-                    OR available + reserved <> on_hand
+                SELECT COUNT(*) FROM inventory.stock_items s
+                 WHERE s.available < 0
+                    OR s.reserved < 0
+                    OR s.on_hand < 0
+                    OR s.available + s.reserved <> s.on_hand
+                    OR s.reserved <> COALESCE((
+                        SELECT SUM(r.qty)
+                          FROM inventory.reservations r
+                         WHERE r.store_id = s.store_id
+                           AND r.product_id = s.product_id
+                           AND r.status IN ('ACTIVE', 'HELD')
+                    ), 0)
                 """,
                 new MapSqlParameterSource(),
                 Integer.class

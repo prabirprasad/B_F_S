@@ -61,6 +61,8 @@ spec:
               value: http://payment-mock:8083
             - name: CHECKOUT_WEBHOOK_URL
               value: http://checkout-service:8081/api/payments/webhook
+            - name: PAYMENT_WEBHOOK_SECRET
+              value: {{ $.Values.paymentWebhookSecret | default "whsec_aiopen_r2_test" | quote }}
             - name: LOG_DIR
               value: /tmp/logs
           readinessProbe:

@@ -75,10 +75,31 @@ export function setup() {
   if (!ok) {
     throw new Error(`eval setup failed: ${response.status} ${response.body}`);
   }
+  const users = response.json('users');
+  waitForCatalogStock(users[0].token);
   return {
     stock: STOCK,
-    users: response.json('users'),
+    users,
   };
+}
+
+function waitForCatalogStock(token) {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const catalog = http.get(`${BASE_URL}/api/stores/${STORE_ID}/products`, {
+      headers: { Authorization: `Bearer ${token}` },
+      tags: { name: 'catalog_products' },
+    });
+    try {
+      const products = catalog.json('products') || [];
+      const product = products.find((item) => item.product_id === PRODUCT_ID);
+      if (catalog.status === 200 && product && Number(product.available) === STOCK) {
+        return;
+      }
+    } catch (err) {
+      // catalog may still be catching up after eval seed
+    }
+    sleep(0.25);
+  }
 }
 
 export function browse(data) {

@@ -137,25 +137,30 @@ public class NotificationProcessor {
     }
 
     private void deliver(NotificationRecord notification) {
+        NotificationRecord claimed = transactionTemplate.execute(status ->
+                repository.claimForSend(notification.id()).orElse(null));
+        if (claimed == null) {
+            return;
+        }
         try {
-            sender.send(notification);
+            sender.send(claimed);
             transactionTemplate.executeWithoutResult(status -> {
-                repository.markSent(notification.id());
-                repository.markProcessed(notification.eventId());
+                repository.markSent(claimed.id());
+                repository.markProcessed(claimed.eventId());
             });
             metrics.sent();
         } catch (RuntimeException ex) {
             Integer attempts = transactionTemplate.execute(status ->
-                    repository.markFailed(notification.id(), ex.getMessage()));
-            int currentAttempts = attempts == null ? notification.attempts() + 1 : attempts;
+                    repository.markFailed(claimed.id(), ex.getMessage()));
+            int currentAttempts = attempts == null ? claimed.attempts() + 1 : attempts;
             metrics.failed();
-            log.warn("Notification send failed eventId={} attempts={}", notification.eventId(), currentAttempts, ex);
+            log.warn("Notification send failed eventId={} attempts={}", claimed.eventId(), currentAttempts, ex);
             if (currentAttempts >= properties.maxAttempts()) {
-                NotificationRecord failed = repository.findById(notification.id()).orElse(notification);
+                NotificationRecord failed = repository.findById(claimed.id()).orElse(claimed);
                 dlqPublisher.publish(failed);
                 transactionTemplate.executeWithoutResult(status -> {
-                    repository.markDead(notification.id(), ex.getMessage());
-                    repository.markProcessed(notification.eventId());
+                    repository.markDead(claimed.id(), ex.getMessage());
+                    repository.markProcessed(claimed.eventId());
                 });
                 metrics.dead();
                 return;

@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -29,6 +30,7 @@ public class ReservationSweeper {
     }
 
     @Scheduled(fixedDelayString = "${blinkut.inventory.sweeper-interval-ms:1000}")
+    @Transactional
     public void sweep() {
         for (UUID reservationId : repository.findExpiredReservationIds(properties.sweeperBatchSize())) {
             try {

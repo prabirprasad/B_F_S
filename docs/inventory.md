@@ -32,7 +32,7 @@ ACTIVE --hold--> HELD --confirm--> CONFIRMED
 | confirm | `reserved -= qty`, `on_hand -= qty` |
 | release | `reserved -= qty`, `available += qty` |
 
-Confirm and release are compare-and-set on status. A second confirm or a release after confirm does not change counters.
+Confirm and release are compare-and-set on status. A second confirm returns the confirmed reservation. A release after confirm is a no-op and leaves counters unchanged. Confirm also requires the hold lease to still be open.
 
 ## TTL
 

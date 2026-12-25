@@ -45,7 +45,7 @@ public class WaitingRoom {
             }
             return Admission.queued(position + 1, 1);
         } catch (RuntimeException ex) {
-            return Admission.allowed();
+            return Admission.queued(1, 1);
         }
     }
 

@@ -27,7 +27,9 @@ public class SoldOutHints {
                 return false;
             }
             return response.products().stream()
-                    .anyMatch(product -> productId.equals(product.productId()) && product.available() <= 0);
+                    .anyMatch(product -> productId.equals(product.productId())
+                            && product.available() <= 0
+                            && "FRESH".equals(product.stockStatus()));
         } catch (Exception ex) {
             return false;
         }

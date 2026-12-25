@@ -13,6 +13,7 @@ public class CheckoutMetrics {
     private final Timer checkoutLatency;
     private final Counter webhookFailures;
     private final Counter webhookAccepted;
+    private final Counter confirmFailedAfterPay;
 
     public CheckoutMetrics(MeterRegistry registry, CheckoutRepository repository) {
         this.checkoutLatency = Timer.builder("blinkut.checkout.latency")
@@ -20,6 +21,7 @@ public class CheckoutMetrics {
                 .register(registry);
         this.webhookFailures = Counter.builder("blinkut.webhook.failures").register(registry);
         this.webhookAccepted = Counter.builder("blinkut.webhook.accepted").register(registry);
+        this.confirmFailedAfterPay = Counter.builder("blinkut.checkout.confirm_failed_after_pay").register(registry);
         Gauge.builder("blinkut.outbox.unpublished", repository, CheckoutRepository::unpublishedOutboxCount)
                 .tag("service", "checkout")
                 .register(registry);
@@ -39,5 +41,9 @@ public class CheckoutMetrics {
 
     public void webhookAccepted() {
         webhookAccepted.increment();
+    }
+
+    public void confirmFailedAfterPay() {
+        confirmFailedAfterPay.increment();
     }
 }

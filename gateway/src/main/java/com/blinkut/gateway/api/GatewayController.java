@@ -16,6 +16,8 @@ import com.blinkut.platform.api.ApiException;
 import com.blinkut.platform.correlation.CorrelationIds;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -148,6 +150,7 @@ public class GatewayController {
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Reserve stock")
     @ApiResponse(responseCode = "201", description = "Reservation created")
+    @ApiResponse(responseCode = "401", description = "Missing or invalid token")
     @ApiResponse(responseCode = "409", description = "Sold out")
     @ApiResponse(responseCode = "429", description = "Waiting room or rate limit, Retry-After is set")
     public ResponseEntity<byte[]> reserve(@RequestBody byte[] body, HttpServletRequest request) {
@@ -201,7 +204,9 @@ public class GatewayController {
     @PostMapping("/api/checkout")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Start checkout")
+    @Parameter(name = "Idempotency-Key", in = ParameterIn.HEADER, required = true, description = "Retrying with the same key returns the same order")
     @ApiResponse(responseCode = "201", description = "Order created")
+    @ApiResponse(responseCode = "401", description = "Missing or invalid token")
     @ApiResponse(responseCode = "409", description = "Reservation already checked out")
     @ApiResponse(responseCode = "429", description = "Rate limit or checkout shed, Retry-After is set")
     public ResponseEntity<byte[]> checkout(@RequestBody byte[] body, HttpServletRequest request) {
@@ -255,6 +260,7 @@ public class GatewayController {
 
     @PostMapping("/api/payments/webhook")
     @Operation(summary = "Forward a signed payment webhook")
+    @Parameter(name = "X-Signature", in = ParameterIn.HEADER, required = true, description = "t=<unix seconds>,v1=<hex HMAC-SHA256 of t + '.' + raw body>")
     public ResponseEntity<byte[]> webhook(@RequestBody byte[] body, HttpServletRequest request) {
         try {
             return proxy.forward(properties.checkoutBaseUrl(), properties.checkoutReadTimeoutMs(), request, body);
@@ -296,7 +302,7 @@ public class GatewayController {
 
     private ResponseEntity<byte[]> guardClient(HttpServletRequest request, boolean catalog) {
         String userId = (String) request.getAttribute(GatewayAuthFilter.USER_ID_ATTRIBUTE);
-        if (!rateLimiter.allowIp(clientIp(request)) || !rateLimiter.allowUser(userId, catalog)) {
+        if (!rateLimiter.allowIp(clientIp(request), catalog) || !rateLimiter.allowUser(userId, catalog)) {
             return tooManyRequests(properties.retryAfterSeconds());
         }
         return null;

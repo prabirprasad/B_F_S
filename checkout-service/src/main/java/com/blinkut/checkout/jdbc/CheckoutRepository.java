@@ -100,6 +100,7 @@ public class CheckoutRepository {
                 UPDATE checkout.orders
                    SET payment_id = :paymentId, updated_at = now()
                  WHERE id = :id
+                   AND (payment_id IS NULL OR payment_id = :paymentId)
                 """,
                 new MapSqlParameterSource().addValue("id", orderId).addValue("paymentId", paymentId)
         );
@@ -154,6 +155,21 @@ public class CheckoutRepository {
                 Integer.class
         );
         return count != null && count > 0;
+    }
+
+    public List<UUID> findPendingOrderIds(int limit) {
+        return jdbc.query(
+                """
+                SELECT id FROM checkout.orders
+                 WHERE status = 'PENDING_PAYMENT'
+                   AND payment_id IS NULL
+                   AND payment_deadline > now()
+                 ORDER BY created_at
+                 LIMIT :limit
+                """,
+                new MapSqlParameterSource("limit", limit),
+                (rs, rowNum) -> rs.getObject("id", UUID.class)
+        );
     }
 
     public List<UUID> lockTimedOutOrderIds(int limit) {

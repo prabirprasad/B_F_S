@@ -32,7 +32,7 @@ public class CheckoutController {
     @Operation(summary = "Start checkout for a reservation")
     public OrderResponse checkout(
             @Valid @RequestBody CheckoutRequest request,
-            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestHeader(value = "Idempotency-Key", required = true) String idempotencyKey,
             HttpServletRequest httpRequest
     ) {
         String userId = (String) httpRequest.getAttribute(ShopperAuthFilter.USER_ID_ATTRIBUTE);

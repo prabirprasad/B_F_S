@@ -28,7 +28,7 @@ Each service exposes Prometheus at `/actuator/prometheus`.
 | `blinkut_notify_consume_errors_total` | Notification consumer failures |
 | `blinkut_notify_sent_total` | Shopper notices sent |
 | `kafka_consumer_fetch_manager_records_lag_max` | Kafka consumer lag in records |
-| `blinkut_oversell` | Stock rows that break the ledger. Must stay `0` |
+| `blinkut_oversell` | Stock rows whose counters disagree with open reservations. Must stay `0` |
 
 ## Dashboard
 

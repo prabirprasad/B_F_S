@@ -11,6 +11,7 @@ const userPick = document.querySelector('#userPick');
 
 let pollTimer = null;
 let waitTimer = null;
+const checkoutKeys = new Map();
 
 document.querySelector('#loadProducts').addEventListener('click', () => loadProducts());
 document.querySelector('#evalSetup').addEventListener('click', () => seedStore());
@@ -130,7 +131,8 @@ async function reserveNearest(productId) {
 
 async function checkout(reservationId) {
   const token = tokenInput.value.trim();
-  const idempotencyKey = crypto.randomUUID();
+  const idempotencyKey = checkoutKeys.get(reservationId) || crypto.randomUUID();
+  checkoutKeys.set(reservationId, idempotencyKey);
   try {
     const { payload } = await api('/api/checkout', {
       method: 'POST',
@@ -161,6 +163,9 @@ function pollOrder(orderId) {
         await loadProducts();
       }
     } catch (err) {
+      if (err instanceof ApiError && err.status === 429) {
+        return;
+      }
       stopPolling();
       showApiError(err);
     }
@@ -172,10 +177,12 @@ function pollOrder(orderId) {
 function showWaiting(err, retry) {
   stopWaiting();
   const position = err.position ? ` Position ${err.position}.` : '';
+  const correlation = err.correlationId ? ` Correlation id: ${err.correlationId}` : '';
+  const label = err.position ? 'Waiting room.' : 'Load shed.';
   let remaining = err.retryAfter || 1;
   waitingEl.classList.remove('hidden');
   const render = () => {
-    waitingEl.textContent = `Waiting room.${position} Retrying in ${remaining}s.`;
+    waitingEl.textContent = `${label}${position} Retrying in ${remaining}s.${correlation}`;
   };
   render();
   waitTimer = setInterval(() => {

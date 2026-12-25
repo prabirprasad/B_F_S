@@ -10,9 +10,12 @@ import com.blinkut.platform.correlation.CorrelationIds;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+
+import java.time.Duration;
 
 @Component
 public class InventoryClient {
@@ -22,7 +25,13 @@ public class InventoryClient {
 
     public InventoryClient(CheckoutProperties properties) {
         this.properties = properties;
-        this.restClient = RestClient.builder().baseUrl(properties.inventoryBaseUrl()).build();
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofMillis(200));
+        factory.setReadTimeout(Duration.ofSeconds(2));
+        this.restClient = RestClient.builder()
+                .baseUrl(properties.inventoryBaseUrl())
+                .requestFactory(factory)
+                .build();
     }
 
     public ReservationView get(String reservationId) {
@@ -89,7 +98,7 @@ public class InventoryClient {
         if (status.value() == 409) {
             return ApiException.reservationUnavailable(fallback);
         }
-        return ApiException.reservationUnavailable(fallback);
+        return ApiException.unavailable(fallback);
     }
 
     private static String correlationId() {

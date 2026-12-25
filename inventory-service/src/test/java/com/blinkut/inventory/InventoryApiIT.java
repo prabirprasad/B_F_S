@@ -175,7 +175,8 @@ class InventoryApiIT {
                 new HttpEntity<>(Map.of("reason", "USER_CANCELLED"), internal),
                 Map.class
         );
-        assertThat(releaseAfterConfirm.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(releaseAfterConfirm.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(releaseAfterConfirm.getBody()).containsEntry("status", "CONFIRMED");
 
         var stock = repository.findStock("store-b", "sku-b").orElseThrow();
         assertThat(stock.onHand()).isZero();

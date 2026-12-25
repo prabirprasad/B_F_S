@@ -245,6 +245,9 @@ public class InventoryService {
             throw ApiException.reservationUnavailable("Reservation belongs to another user");
         }
         if (locked.status() == ReservationStatus.HELD && orderId.equals(locked.orderId())) {
+            if (repository.isExpired(reservationId)) {
+                throw ApiException.reservationUnavailable("Reservation expired");
+            }
             return toView(locked);
         }
         if (locked.status() != ReservationStatus.ACTIVE) {
@@ -295,6 +298,9 @@ public class InventoryService {
         }
         if (locked.status() != ReservationStatus.HELD) {
             throw ApiException.reservationUnavailable("Reservation is not held");
+        }
+        if (repository.isExpired(reservationId)) {
+            throw ApiException.reservationUnavailable("Reservation expired");
         }
 
         Reservation confirmed = repository.markConfirmed(reservationId)
@@ -358,7 +364,7 @@ public class InventoryService {
             return toView(locked);
         }
         if (locked.status() == ReservationStatus.CONFIRMED) {
-            throw ApiException.reservationUnavailable("Confirmed reservation cannot be released");
+            return toView(locked);
         }
         if (!allowEvalReset && !locked.isOpen()) {
             throw ApiException.reservationUnavailable("Reservation cannot be released");
