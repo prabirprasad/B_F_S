@@ -1,0 +1,65 @@
+{
+  "title": "Blinkut Flash Sale",
+  "uid": "blinkut-flash-sale",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Oversell",
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "targets": [{ "expr": "max(blinkut_oversell) or vector(0)", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Reserve sold out and shed",
+      "gridPos": { "h": 8, "w": 10, "x": 4, "y": 0 },
+      "targets": [
+        { "expr": "sum(rate(blinkut_reserve_sold_out_total[1m]))", "legendFormat": "inventory 409", "refId": "A" },
+        { "expr": "sum(rate(blinkut_gateway_reserve_sold_out_total[1m]))", "legendFormat": "gateway 409", "refId": "B" },
+        { "expr": "sum(rate(blinkut_gateway_reserve_shed_total[1m]))", "legendFormat": "gateway 429", "refId": "C" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Checkout latency p95",
+      "gridPos": { "h": 8, "w": 10, "x": 14, "y": 0 },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum(rate(blinkut_checkout_latency_seconds_bucket[1m])) by (le))", "legendFormat": "p95", "refId": "A" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Payment webhook failures",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
+      "targets": [
+        { "expr": "sum(rate(blinkut_webhook_failures_total[1m]))", "legendFormat": "failures", "refId": "A" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Outbox lag",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
+      "targets": [
+        { "expr": "blinkut_outbox_unpublished", "legendFormat": "{{service}}", "refId": "A" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Consumer lag",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
+      "targets": [
+        { "expr": "blinkut_catalog_consumer_lag_seconds", "legendFormat": "catalog seconds", "refId": "A" },
+        { "expr": "max by (client_id) (kafka_consumer_fetch_manager_records_lag_max)", "legendFormat": "{{client_id}} records", "refId": "B" }
+      ]
+    }
+  ]
+}

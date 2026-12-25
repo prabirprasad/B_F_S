@@ -18,4 +18,6 @@ Install the chart:
 helm upgrade --install blinkut deploy/helm/blinkut
 ```
 
-The chart starts Postgres, Redis, Redpanda, and the Spring services. Gateway is a NodePort service. Public contracts stay on the gateway.
+The chart starts Postgres, Redis, Redpanda, Prometheus, Grafana, and the Spring services. Gateway and Grafana are NodePort services. Public contracts stay on the gateway.
+
+Every service writes JSON logs to the shared host path `/tmp/blinkut-logs`, mounted at `/tmp/logs`. `ai-ops` reads that directory and `http://prometheus:9090`. Prometheus scrapes each service's `/actuator/prometheus`.

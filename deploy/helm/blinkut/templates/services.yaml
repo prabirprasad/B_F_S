@@ -65,11 +65,23 @@ spec:
               value: {{ $.Values.paymentWebhookSecret | default "whsec_aiopen_r2_test" | quote }}
             - name: LOG_DIR
               value: /tmp/logs
+            {{- if eq $svc.module "ai-ops" }}
+            - name: PROMETHEUS_URL
+              value: http://prometheus:9090
+            {{- end }}
+          volumeMounts:
+            - name: logs
+              mountPath: /tmp/logs
           readinessProbe:
             httpGet:
               path: /actuator/health
               port: {{ $svc.port }}
             initialDelaySeconds: 20
             periodSeconds: 5
+      volumes:
+        - name: logs
+          hostPath:
+            path: {{ $.Values.logs.hostPath }}
+            type: DirectoryOrCreate
 ---
 {{- end }}

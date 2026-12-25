@@ -20,6 +20,12 @@ redis:
 redpanda:
   enabled: true
 
+observability:
+  enabled: true
+
+logs:
+  hostPath: /tmp/blinkut-logs
+
 services:
   inventory:
     module: inventory-service

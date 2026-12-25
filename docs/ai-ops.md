@@ -4,7 +4,7 @@ The copilot is `ai-ops` on `:8086`. It reads JSON log files and Prometheus. It d
 
 ## Logs
 
-Each service writes JSON to `logs/{service}.log` as well as stdout. Start services from the repo root so those files land in one directory. Override with `LOG_DIR`.
+Each service writes JSON to `logs/{service}.log` as well as stdout. Start services from the repo root so those files land in one directory. Override with `LOG_DIR`. The Helm chart mounts a shared host path at `/tmp/logs` and points `PROMETHEUS_URL` at the in-cluster Prometheus service.
 
 ## Ask a question
 

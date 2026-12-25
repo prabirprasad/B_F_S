@@ -1,8 +1,18 @@
 package com.blinkut.gateway.api;
 
+import com.blinkut.contracts.api.CheckoutRequest;
 import com.blinkut.contracts.api.ErrorCode;
 import com.blinkut.contracts.api.ErrorResponse;
+import com.blinkut.contracts.api.EvalSetupRequest;
+import com.blinkut.contracts.api.EvalSetupResponse;
+import com.blinkut.contracts.api.NearestStoresResponse;
+import com.blinkut.contracts.api.OrderResponse;
+import com.blinkut.contracts.api.PaymentWebhookRequest;
+import com.blinkut.contracts.api.ReserveNearestRequest;
+import com.blinkut.contracts.api.ReserveNearestResponse;
 import com.blinkut.contracts.api.ReserveRequest;
+import com.blinkut.contracts.api.ReserveResponse;
+import com.blinkut.contracts.api.StoreProductsResponse;
 import com.blinkut.gateway.config.GatewayProperties;
 import com.blinkut.gateway.limit.Bulkheads;
 import com.blinkut.gateway.limit.OutboxBackpressure;
@@ -18,6 +28,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -73,6 +85,8 @@ public class GatewayController {
     @GetMapping("/api/stores/{storeId}/products")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "List products for a store")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = StoreProductsResponse.class)))
+    @ApiResponse(responseCode = "401", description = "Missing or invalid token")
     public ResponseEntity<byte[]> products(@PathVariable String storeId, HttpServletRequest request) {
         ResponseEntity<byte[]> limited = guardClient(request, true);
         if (limited != null) {
@@ -95,6 +109,10 @@ public class GatewayController {
     @GetMapping("/api/products/{productId}/nearest")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Rank stores for a product by distance")
+    @Parameter(name = "lat", in = ParameterIn.QUERY, required = true)
+    @Parameter(name = "lng", in = ParameterIn.QUERY, required = true)
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = NearestStoresResponse.class)))
+    @ApiResponse(responseCode = "401", description = "Missing or invalid token")
     public ResponseEntity<byte[]> nearest(@PathVariable String productId, HttpServletRequest request) {
         ResponseEntity<byte[]> limited = guardClient(request, false);
         if (limited != null) {
@@ -115,6 +133,11 @@ public class GatewayController {
     @PostMapping("/api/cart/reserve-nearest")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Reserve from the nearest store that has stock")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @Content(schema = @Schema(implementation = ReserveNearestRequest.class)))
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = ReserveNearestResponse.class)))
+    @ApiResponse(responseCode = "401", description = "Missing or invalid token")
+    @ApiResponse(responseCode = "409", description = "Sold out")
+    @ApiResponse(responseCode = "429", description = "Rate limit or inventory shed")
     public ResponseEntity<byte[]> reserveNearest(@RequestBody byte[] body, HttpServletRequest request) {
         ResponseEntity<byte[]> limited = guardWrite(request);
         if (limited != null) {
@@ -149,7 +172,8 @@ public class GatewayController {
     @PostMapping("/api/cart/reserve")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Reserve stock")
-    @ApiResponse(responseCode = "201", description = "Reservation created")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @Content(schema = @Schema(implementation = ReserveRequest.class)))
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = ReserveResponse.class)))
     @ApiResponse(responseCode = "401", description = "Missing or invalid token")
     @ApiResponse(responseCode = "409", description = "Sold out")
     @ApiResponse(responseCode = "429", description = "Waiting room or rate limit, Retry-After is set")
@@ -205,7 +229,8 @@ public class GatewayController {
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Start checkout")
     @Parameter(name = "Idempotency-Key", in = ParameterIn.HEADER, required = true, description = "Retrying with the same key returns the same order")
-    @ApiResponse(responseCode = "201", description = "Order created")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @Content(schema = @Schema(implementation = CheckoutRequest.class)))
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = OrderResponse.class)))
     @ApiResponse(responseCode = "401", description = "Missing or invalid token")
     @ApiResponse(responseCode = "409", description = "Reservation already checked out")
     @ApiResponse(responseCode = "429", description = "Rate limit or checkout shed, Retry-After is set")
@@ -241,6 +266,8 @@ public class GatewayController {
     @GetMapping("/api/orders/{id}")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Read order status")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = OrderResponse.class)))
+    @ApiResponse(responseCode = "401", description = "Missing or invalid token")
     public ResponseEntity<byte[]> order(@PathVariable String id, HttpServletRequest request) {
         ResponseEntity<byte[]> limited = guardClient(request, false);
         if (limited != null) {
@@ -261,6 +288,7 @@ public class GatewayController {
     @PostMapping("/api/payments/webhook")
     @Operation(summary = "Forward a signed payment webhook")
     @Parameter(name = "X-Signature", in = ParameterIn.HEADER, required = true, description = "t=<unix seconds>,v1=<hex HMAC-SHA256 of t + '.' + raw body>")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @Content(schema = @Schema(implementation = PaymentWebhookRequest.class)))
     public ResponseEntity<byte[]> webhook(@RequestBody byte[] body, HttpServletRequest request) {
         try {
             return proxy.forward(properties.checkoutBaseUrl(), properties.checkoutReadTimeoutMs(), request, body);
@@ -273,6 +301,9 @@ public class GatewayController {
 
     @PostMapping("/api/eval/setup")
     @Operation(summary = "Seed stock and issue shopper tokens")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @Content(schema = @Schema(implementation = EvalSetupRequest.class)))
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = EvalSetupResponse.class)))
+    @ApiResponse(responseCode = "404", description = "EVAL_ENABLED is false")
     public ResponseEntity<byte[]> evalSetup(@RequestBody byte[] body, HttpServletRequest request) {
         if (!properties.evalEnabled()) {
             throw ApiException.notFound("Not found");

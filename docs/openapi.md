@@ -1,6 +1,6 @@
 # Public OpenAPI
 
-The gateway is the public contract. Swagger UI is `http://localhost:8084/swagger-ui.html`. The machine-readable document is `http://localhost:8084/v3/api-docs`.
+The gateway is the public contract. Swagger UI is `http://localhost:8084/swagger-ui.html`. The machine-readable document is `http://localhost:8084/v3/api-docs`. Request and response bodies on that document use the same records as the owning services.
 
 Each backend also publishes its own OpenAPI on its port under `/v3/api-docs`.
 
