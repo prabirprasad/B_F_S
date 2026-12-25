@@ -120,3 +120,7 @@ The worker consumes `checkout.orders.v1` and TTL releases from `inventory.events
 ## Observability
 
 JSON logs carry `correlationId` from the gateway through checkout, inventory, the payment webhook, and the notification worker. Prometheus scrapes `/actuator/prometheus`. Grafana shows reserve `409`/`429`, checkout latency, webhook failures, outbox lag, catalog lag, and the oversell gauge. Details are in [`observability.md`](observability.md).
+
+## Load test
+
+k6 seeds stock through `POST /api/eval/setup`, hammers reserve and checkout, waits for payment webhooks, and asserts confirmed units stay within seeded stock and `blinkut_oversell` stays `0`. Details are in [`loadtest.md`](loadtest.md).

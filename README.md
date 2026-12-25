@@ -2,7 +2,7 @@
 
 Zero-oversell inventory for a festival spike across 500 dark stores.
 
-This repository is built in sections. Inventory reserve, the outbox relay, the catalog read model, the checkout saga, the gateway, and the notification worker are in place.
+This repository is built in sections. Inventory reserve, the outbox relay, the catalog read model, the checkout saga, the gateway, the notification worker, observability, and the k6 load test are in place.
 
 The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 
@@ -24,13 +24,15 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 - OpenAPI for the inventory, catalog, checkout, payment, gateway, and notification HTTP surfaces
 - Prometheus metrics, JSON access logs, and a Grafana dashboard
 - Event envelope and inventory/order event schemas in [`docs/events.md`](docs/events.md)
+- k6 load test with an oversell assertion in [`docs/loadtest.md`](docs/loadtest.md)
 
-Later sections add the load test and the JavaScript storefront. Observability is in [`docs/observability.md`](docs/observability.md). Grafana is `http://localhost:3000`.
+Later sections add the JavaScript storefront. Observability is in [`docs/observability.md`](docs/observability.md). Grafana is `http://localhost:3000`.
 
 ## Requirements
 
 - Java 21
 - Docker Compose
+- k6, for the load test
 - Windows, macOS, or Linux
 
 Maven does not need to be installed globally. Use the wrapper.
@@ -199,6 +201,12 @@ If that statement updates zero rows, the caller is sold out. The reservation row
 ```
 
 Concurrency tests start PostgreSQL with Testcontainers and need Docker.
+
+Load test, after the stack is up:
+
+```bash
+k6 run loadtest/k6/flash-sale.js
+```
 
 ## Environment
 
