@@ -214,10 +214,10 @@ public class InventoryRepository {
         return jdbc.queryForObject(
                 """
                 INSERT INTO inventory.reservations (
-                    id, store_id, product_id, user_id, qty, status, expires_at, created_at, updated_at
+                    id, store_id, product_id, user_id, qty, status, expires_at, correlation_id, created_at, updated_at
                 ) VALUES (
                     :id, :storeId, :productId, :userId, :qty, 'ACTIVE',
-                    now() + make_interval(secs => :ttlSeconds), now(), now()
+                    now() + make_interval(secs => :ttlSeconds), :correlationId, now(), now()
                 )
                 RETURNING id, store_id, product_id, user_id, qty, status, order_id, release_reason, expires_at
                 """,
@@ -227,7 +227,8 @@ public class InventoryRepository {
                         .addValue("productId", productId)
                         .addValue("userId", userId)
                         .addValue("qty", qty)
-                        .addValue("ttlSeconds", ttlSeconds),
+                        .addValue("ttlSeconds", ttlSeconds)
+                        .addValue("correlationId", correlationId()),
                 RESERVATION_MAPPER
         );
     }
@@ -283,7 +284,6 @@ public class InventoryRepository {
                    AND expires_at <= now()
                  ORDER BY expires_at
                  LIMIT :limit
-                 FOR UPDATE SKIP LOCKED
                 """,
                 new MapSqlParameterSource("limit", limit),
                 (rs, rowNum) -> rs.getObject("id", UUID.class)
@@ -346,6 +346,15 @@ public class InventoryRepository {
                 RESERVATION_MAPPER
         );
         return rows.stream().findFirst();
+    }
+
+    public String findReservationCorrelation(UUID id) {
+        List<String> rows = jdbc.query(
+                "SELECT correlation_id FROM inventory.reservations WHERE id = :id",
+                new MapSqlParameterSource("id", id),
+                (rs, rowNum) -> rs.getString("correlation_id")
+        );
+        return rows.stream().findFirst().orElse(null);
     }
 
     public boolean isExpired(UUID id) {
@@ -457,6 +466,11 @@ public class InventoryRepository {
                 """,
                 new MapSqlParameterSource("id", id)
         );
+    }
+
+    private static String correlationId() {
+        String value = org.slf4j.MDC.get(com.blinkut.platform.correlation.CorrelationIds.MDC_KEY);
+        return value == null || value.isBlank() ? null : value;
     }
 
     private static MapSqlParameterSource stockParams(String storeId, String productId) {

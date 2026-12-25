@@ -13,6 +13,7 @@ Open `http://localhost:5173`. Vite proxies `/api` to `http://localhost:8084`.
 The page can:
 
 - seed a local store with `POST /api/eval/setup` when `EVAL_ENABLED=true`
+- wait until catalog `available` matches the seeded stock
 - list catalog products for a store
 - reserve, then checkout with an `Idempotency-Key` that is reused if checkout is retried
 - reserve from the nearest store that still has stock

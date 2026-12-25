@@ -23,6 +23,7 @@ public class NotificationRouter {
             case EventTypes.ORDER_FAILED -> Optional.of(routed("ORDER_FAILED", payload));
             case EventTypes.ORDER_PAYMENT_REFUNDED -> Optional.of(routed("PAYMENT_REFUNDED", payload));
             case EventTypes.RESERVATION_RELEASED -> ttlRelease(payload);
+            case EventTypes.SOLD_OUT -> Optional.of(routed("SOLD_OUT", payload));
             default -> Optional.empty();
         };
     }

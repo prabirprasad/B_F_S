@@ -35,19 +35,22 @@ public class InventoryService {
     private final AccessTokenService tokens;
     private final InventoryProperties properties;
     private final InventoryMetrics metrics;
+    private final SoldOutPublisher soldOutPublisher;
 
     public InventoryService(
             InventoryRepository repository,
             OutboxWriter outboxWriter,
             AccessTokenService tokens,
             InventoryProperties properties,
-            InventoryMetrics metrics
+            InventoryMetrics metrics,
+            SoldOutPublisher soldOutPublisher
     ) {
         this.repository = repository;
         this.outboxWriter = outboxWriter;
         this.tokens = tokens;
         this.properties = properties;
         this.metrics = metrics;
+        this.soldOutPublisher = soldOutPublisher;
     }
 
     @Transactional
@@ -97,7 +100,14 @@ public class InventoryService {
 
     @Transactional
     public ReserveResponse reserve(String userId, String storeId, String productId, int qty) {
-        return reserveInTx(userId, storeId, productId, qty);
+        try {
+            return reserveInTx(userId, storeId, productId, qty);
+        } catch (ApiException ex) {
+            if (ex.code() == com.blinkut.contracts.api.ErrorCode.SOLD_OUT) {
+                soldOutPublisher.publish(userId, storeId, productId);
+            }
+            throw ex;
+        }
     }
 
     private ReserveResponse reserveInTx(String userId, String storeId, String productId, int qty) {
@@ -169,6 +179,7 @@ public class InventoryService {
                 throw ApiException.notFound("No store sells this product");
             }
             metrics.reserveSoldOut();
+            soldOutPublisher.publish(userId, repository.storesSelling(productId).get(0).storeId(), productId);
             throw ApiException.soldOut();
         }
         ApiException lastSoldOut = null;
@@ -189,6 +200,7 @@ public class InventoryService {
                 throw ex;
             }
         }
+        soldOutPublisher.publish(userId, ranked.get(ranked.size() - 1).store().storeId(), productId);
         throw lastSoldOut == null ? ApiException.soldOut() : lastSoldOut;
     }
 

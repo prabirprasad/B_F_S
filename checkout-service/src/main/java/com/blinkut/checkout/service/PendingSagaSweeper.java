@@ -2,8 +2,10 @@ package com.blinkut.checkout.service;
 
 import com.blinkut.checkout.domain.OrderRecord;
 import com.blinkut.checkout.jdbc.CheckoutRepository;
+import com.blinkut.platform.correlation.CorrelationIds;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -30,9 +32,15 @@ public class PendingSagaSweeper {
                 if (order == null || !OrderRecord.PENDING.equals(order.status())) {
                     continue;
                 }
+                String correlationId = repository.findCorrelationId(orderId);
+                if (correlationId != null && !correlationId.isBlank()) {
+                    MDC.put(CorrelationIds.MDC_KEY, correlationId);
+                }
                 checkoutService.resume(order);
             } catch (RuntimeException ex) {
                 log.warn("Pending checkout resume failed for order {}", orderId, ex);
+            } finally {
+                MDC.remove(CorrelationIds.MDC_KEY);
             }
         }
     }

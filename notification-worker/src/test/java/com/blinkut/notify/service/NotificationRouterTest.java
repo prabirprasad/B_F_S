@@ -34,6 +34,10 @@ class NotificationRouterTest {
                 Map.of("reason", ReleaseReasons.PAYMENT_FAILED, "reservationId", "r1")
         ))).isEmpty();
         assertThat(router.route(event(EventTypes.STOCK_ADJUSTED, Map.of("available", 0)))).isEmpty();
+        assertThat(router.route(event(EventTypes.SOLD_OUT, Map.of("userId", "u1", "productId", "sku-1"))))
+                .get()
+                .extracting(NotificationRouter.RoutedNotification::template)
+                .isEqualTo("SOLD_OUT");
     }
 
     private static EventEnvelope event(String type, Map<String, Object> payload) {

@@ -56,11 +56,32 @@ async function seedStore() {
     });
     if (payload.users[0]) {
       tokenInput.value = payload.users[0].token;
-      await loadProducts();
+      await waitForCatalog(storeId, productId, stock);
     }
   } catch (err) {
     showApiError(err);
   }
+}
+
+async function waitForCatalog(storeId, productId, stock) {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await loadProducts();
+    const text = catalogMeta.textContent || '';
+    const cards = [...productsEl.querySelectorAll('.card')];
+    const match = cards.find((card) => card.textContent.includes(productId));
+    if (match && match.textContent.includes(`Available ${stock}`)) {
+      return;
+    }
+    if (text.includes('0 products')) {
+      await sleep(250);
+      continue;
+    }
+    await sleep(250);
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function renderProducts(catalog) {
@@ -164,6 +185,7 @@ function pollOrder(orderId) {
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
+        showApiError(err);
         return;
       }
       stopPolling();

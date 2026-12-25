@@ -107,6 +107,21 @@ Hold does not change stock counters. `aggregateVersion` stays at the stock versi
 
 `orderId` is omitted when the reservation was never held.
 
+### `inventory.sold-out`
+
+Written when reserve finds no remaining units. Catalog ignores it because the payload has no stock `version`. The notification worker sends a `SOLD_OUT` notice to the shopper.
+
+```json
+{
+  "storeId": "store-1",
+  "productId": "sku-hot-1",
+  "userId": "uuid",
+  "available": 0,
+  "reserved": 10,
+  "onHand": 10
+}
+```
+
 ## Topic `checkout.orders.v1`
 
 Partition key: `orderId`

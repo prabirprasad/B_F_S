@@ -66,6 +66,9 @@ public class WebhookDispatcher {
                     repository.markOutcome(payment.id(), outcome);
                 }
             }
+            for (PaymentRecord payment : locked) {
+                repository.deferWebhook(payment.id(), 30_000);
+            }
             return locked.stream()
                     .map(payment -> repository.findById(payment.id()).orElse(payment))
                     .toList();
@@ -84,7 +87,13 @@ public class WebhookDispatcher {
         }
         if (random.nextDouble() < properties.dropRate()) {
             log.info("Dropping webhook for payment {}", payment.id());
-            transactionTemplate.executeWithoutResult(status -> repository.scheduleRetry(payment.id(), retryDelayMs()));
+            transactionTemplate.executeWithoutResult(status -> {
+                if (payment.webhookAttempts() + 1 >= properties.maxWebhookAttempts()) {
+                    repository.markWebhookDelivered(payment.id());
+                } else {
+                    repository.scheduleRetry(payment.id(), retryDelayMs());
+                }
+            });
             return;
         }
         boolean delivered = postWebhook(payment);
@@ -93,6 +102,9 @@ public class WebhookDispatcher {
         }
         transactionTemplate.executeWithoutResult(status -> {
             if (delivered) {
+                repository.markWebhookDelivered(payment.id());
+            } else if (payment.webhookAttempts() + 1 >= properties.maxWebhookAttempts()) {
+                log.warn("Giving up webhook delivery for payment {} after {} attempts", payment.id(), payment.webhookAttempts() + 1);
                 repository.markWebhookDelivered(payment.id());
             } else {
                 repository.scheduleRetry(payment.id(), retryDelayMs());

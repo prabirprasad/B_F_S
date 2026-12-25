@@ -115,7 +115,7 @@ Webhook verification uses the raw body, HMAC-SHA256, and a timestamp skew window
 
 ## Notifications
 
-The worker consumes `checkout.orders.v1` and TTL releases from `inventory.events.v1`. Each shopper event inserts a `notify.notifications` row keyed by `eventId`, sends a log stub, then marks the event processed. A duplicate delivery does not send twice. Transient failures retry. After `NOTIFY_MAX_ATTEMPTS` the original envelope is published to `notify.dlq.v1` and the row is marked `DEAD`. Checkout stays up if the worker is down; the consumer catches up from Kafka when it returns.
+The worker consumes `checkout.orders.v1` and TTL releases plus sold-out events from `inventory.events.v1`. Each shopper event inserts a `notify.notifications` row keyed by `eventId`, sends a log stub, then marks the event processed. A duplicate delivery does not send twice. Transient failures retry. After `NOTIFY_MAX_ATTEMPTS` the original envelope is published to `notify.dlq.v1` and the row is marked `DEAD`. Checkout stays up if the worker is down; the consumer catches up from Kafka when it returns.
 
 `POST /internal/notifications/dlq/replay` retries every dead notification.
 

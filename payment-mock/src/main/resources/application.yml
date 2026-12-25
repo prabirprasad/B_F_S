@@ -53,6 +53,7 @@ blinkut:
     drop-rate: ${PAYMENT_DROP_RATE:0.05}
     duplicate-rate: ${PAYMENT_DUPLICATE_RATE:0.1}
     dispatcher-interval-ms: 250
+    max-webhook-attempts: ${PAYMENT_MAX_WEBHOOK_ATTEMPTS:8}
 
 logging:
   level:

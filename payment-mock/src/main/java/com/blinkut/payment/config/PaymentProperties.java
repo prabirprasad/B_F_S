@@ -11,6 +11,7 @@ public record PaymentProperties(
         double failRate,
         double dropRate,
         double duplicateRate,
-        long dispatcherIntervalMs
+        long dispatcherIntervalMs,
+        int maxWebhookAttempts
 ) {
 }

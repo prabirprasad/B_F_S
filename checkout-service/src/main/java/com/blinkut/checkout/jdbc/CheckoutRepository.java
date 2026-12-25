@@ -47,6 +47,15 @@ public class CheckoutRepository {
         return rows.stream().findFirst();
     }
 
+    public String findCorrelationId(UUID id) {
+        List<String> rows = jdbc.query(
+                "SELECT correlation_id FROM checkout.orders WHERE id = :id",
+                new MapSqlParameterSource("id", id),
+                (rs, rowNum) -> rs.getString("correlation_id")
+        );
+        return rows.stream().findFirst().orElse(null);
+    }
+
     public Optional<OrderRecord> findById(UUID id) {
         List<OrderRecord> rows = jdbc.query(
                 "SELECT * FROM checkout.orders WHERE id = :id",
@@ -70,13 +79,15 @@ public class CheckoutRepository {
                 """
                 INSERT INTO checkout.orders (
                     id, user_id, reservation_id, store_id, product_id, qty, amount,
-                    status, version, payment_deadline, created_at, updated_at
+                    status, version, payment_deadline, correlation_id, created_at, updated_at
                 ) VALUES (
                     :id, :userId, :reservationId, :storeId, :productId, :qty, :amount,
-                    :status, 1, now() + make_interval(secs => :timeoutSeconds), now(), now()
+                    :status, 1, now() + make_interval(secs => :timeoutSeconds), :correlationId, now(), now()
                 )
                 """,
-                orderParams(order).addValue("timeoutSeconds", timeoutSeconds)
+                orderParams(order)
+                        .addValue("timeoutSeconds", timeoutSeconds)
+                        .addValue("correlationId", correlationId())
         );
     }
 
@@ -253,6 +264,11 @@ public class CheckoutRepository {
                 "UPDATE checkout.outbox SET published_at = now() WHERE id = :id AND published_at IS NULL",
                 new MapSqlParameterSource("id", id)
         );
+    }
+
+    private static String correlationId() {
+        String value = org.slf4j.MDC.get(com.blinkut.platform.correlation.CorrelationIds.MDC_KEY);
+        return value == null || value.isBlank() ? null : value;
     }
 
     private static MapSqlParameterSource orderParams(OrderRecord order) {

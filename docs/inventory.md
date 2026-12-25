@@ -36,7 +36,7 @@ Confirm and release are compare-and-set on status. A second confirm returns the 
 
 ## TTL
 
-`expires_at` is computed with `now()` inside PostgreSQL. The sweeper selects expired `ACTIVE` and `HELD` rows with `FOR UPDATE SKIP LOCKED` after locking the stock row. Two inventory instances cannot restore the same units twice.
+`expires_at` is computed with `now()` inside PostgreSQL. The sweeper loads expired ids, then each expiry locks the stock row and then the reservation. Compare-and-set on status means two inventory instances cannot restore the same units twice.
 
 ## Eval reset
 

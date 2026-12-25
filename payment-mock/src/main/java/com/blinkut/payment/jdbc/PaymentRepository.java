@@ -86,6 +86,20 @@ public class PaymentRepository {
         );
     }
 
+    public void deferWebhook(UUID id, long delayMs) {
+        jdbc.update(
+                """
+                UPDATE payment.payments
+                   SET next_webhook_at = now() + make_interval(secs => :delaySeconds),
+                       updated_at = now()
+                 WHERE id = :id
+                """,
+                new MapSqlParameterSource()
+                        .addValue("id", id)
+                        .addValue("delaySeconds", delayMs / 1000.0)
+        );
+    }
+
     public void scheduleRetry(UUID id, long delayMs) {
         jdbc.update(
                 """

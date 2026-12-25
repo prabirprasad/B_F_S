@@ -6,10 +6,13 @@ import com.blinkut.notify.domain.NotificationRecord;
 import com.blinkut.notify.jdbc.NotifyRepository;
 import com.blinkut.notify.metrics.NotifyMetrics;
 import com.blinkut.notify.send.NotificationSender;
+import com.blinkut.platform.correlation.CorrelationIds;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -68,7 +71,12 @@ public class NotificationProcessor {
         if (Boolean.TRUE.equals(skip)) {
             return;
         }
-        deliver(notification);
+        restoreCorrelation(notification);
+        try {
+            deliver(notification);
+        } finally {
+            MDC.remove(CorrelationIds.MDC_KEY);
+        }
     }
 
     public NotificationRecord replay(UUID notificationId) {
@@ -78,8 +86,28 @@ public class NotificationProcessor {
             repository.resetForReplay(notificationId);
             return repository.findById(notificationId).orElse(current);
         });
-        deliver(pending);
+        restoreCorrelation(pending);
+        try {
+            deliver(pending);
+        } finally {
+            MDC.remove(CorrelationIds.MDC_KEY);
+        }
         return repository.findById(notificationId).orElse(pending);
+    }
+
+    private void restoreCorrelation(NotificationRecord notification) {
+        if (notification == null || notification.payload() == null) {
+            return;
+        }
+        try {
+            JsonNode node = objectMapper.readTree(notification.payload());
+            JsonNode correlation = node.get("correlationId");
+            if (correlation != null && !correlation.asText().isBlank()) {
+                MDC.put(CorrelationIds.MDC_KEY, correlation.asText());
+            }
+        } catch (Exception ignored) {
+            // payload may be a partial envelope; send still proceeds
+        }
     }
 
     private NotificationRecord prepare(EventEnvelope event, String sourceTopic, String rawPayload) {

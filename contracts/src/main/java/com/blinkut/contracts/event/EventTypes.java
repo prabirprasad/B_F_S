@@ -11,6 +11,7 @@ public final class EventTypes {
     public static final String RESERVATION_HELD = "inventory.reservation-held";
     public static final String RESERVATION_CONFIRMED = "inventory.reservation-confirmed";
     public static final String RESERVATION_RELEASED = "inventory.reservation-released";
+    public static final String SOLD_OUT = "inventory.sold-out";
 
     public static final String ORDER_PLACED = "order.placed";
     public static final String ORDER_CONFIRMED = "order.confirmed";
