@@ -68,8 +68,8 @@ async function waitForCatalog(storeId, productId, stock) {
     await loadProducts();
     const text = catalogMeta.textContent || '';
     const cards = [...productsEl.querySelectorAll('.card')];
-    const match = cards.find((card) => card.textContent.includes(productId));
-    if (match && match.textContent.includes(`Available ${stock}`)) {
+    const match = cards.find((card) => card.dataset.productId === productId);
+    if (match && match.dataset.available === String(stock)) {
       return;
     }
     if (text.includes('0 products')) {
@@ -91,6 +91,8 @@ function renderProducts(catalog) {
   products.forEach((product) => {
     const card = document.createElement('article');
     card.className = 'card';
+    card.dataset.productId = product.product_id;
+    card.dataset.available = String(product.available);
     card.innerHTML = `
       <h3>${escapeHtml(product.name || product.product_id)}</h3>
       <p class="muted">${escapeHtml(product.product_id)}</p>

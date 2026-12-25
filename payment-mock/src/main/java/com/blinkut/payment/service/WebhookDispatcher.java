@@ -87,13 +87,7 @@ public class WebhookDispatcher {
         }
         if (random.nextDouble() < properties.dropRate()) {
             log.info("Dropping webhook for payment {}", payment.id());
-            transactionTemplate.executeWithoutResult(status -> {
-                if (payment.webhookAttempts() + 1 >= properties.maxWebhookAttempts()) {
-                    repository.markWebhookDelivered(payment.id());
-                } else {
-                    repository.scheduleRetry(payment.id(), retryDelayMs());
-                }
-            });
+            transactionTemplate.executeWithoutResult(status -> retryOrGiveUp(payment));
             return;
         }
         boolean delivered = postWebhook(payment);
@@ -103,11 +97,8 @@ public class WebhookDispatcher {
         transactionTemplate.executeWithoutResult(status -> {
             if (delivered) {
                 repository.markWebhookDelivered(payment.id());
-            } else if (payment.webhookAttempts() + 1 >= properties.maxWebhookAttempts()) {
-                log.warn("Giving up webhook delivery for payment {} after {} attempts", payment.id(), payment.webhookAttempts() + 1);
-                repository.markWebhookDelivered(payment.id());
             } else {
-                repository.scheduleRetry(payment.id(), retryDelayMs());
+                retryOrGiveUp(payment);
             }
         });
     }
@@ -143,6 +134,19 @@ public class WebhookDispatcher {
             log.warn("Webhook delivery failed for payment {}", payment.id(), ex);
             return false;
         }
+    }
+
+    private void retryOrGiveUp(PaymentRecord payment) {
+        int nextAttempts = payment.webhookAttempts() + 1;
+        if (WebhookRetryPolicy.giveUp(payment, nextAttempts, properties.maxWebhookAttempts())) {
+            log.warn("Giving up webhook delivery for payment {} after {} attempts", payment.id(), nextAttempts);
+            repository.markWebhookDelivered(payment.id());
+            return;
+        }
+        if (nextAttempts >= properties.maxWebhookAttempts()) {
+            log.warn("Paid webhook for payment {} still undelivered after {} attempts; retrying", payment.id(), nextAttempts);
+        }
+        repository.scheduleRetry(payment.id(), retryDelayMs());
     }
 
     private long retryDelayMs() {

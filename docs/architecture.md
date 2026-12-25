@@ -111,6 +111,8 @@ Checkout uses the same outbox rule for `checkout.orders.v1`, keyed by `orderId`.
 5. Failure or the 120s timeout releases inventory and marks the order `FAILED`.
 6. A success webhook after failure refunds the payment and does not confirm stock.
 
+The payment mock may drop a webhook. A success webhook keeps retrying until checkout accepts it, so a paid order is not left without confirm or refund. A failed webhook may stop after `PAYMENT_MAX_WEBHOOK_ATTEMPTS`; checkout still times the order out.
+
 Webhook verification uses the raw body, HMAC-SHA256, and a timestamp skew window.
 
 ## Notifications

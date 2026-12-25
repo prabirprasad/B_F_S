@@ -13,7 +13,7 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 - PostgreSQL schema `inventory` with `available >= 0` and `available + reserved = on_hand`
 - `POST /api/eval/setup` (only when `EVAL_ENABLED=true`)
 - `POST /api/cart/reserve` with Bearer auth, `409` sold out
-- Reservation TTL sweeper using the database clock and `SKIP LOCKED`
+- Reservation TTL sweeper using the database clock, locking stock before the reservation
 - Internal hold / confirm / release used by checkout
 - Transactional outbox plus a relay that publishes `inventory.events.v1`
 - Catalog CQRS read model with Redis cache and `GET /api/stores/{storeId}/products`

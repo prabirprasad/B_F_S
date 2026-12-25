@@ -37,4 +37,4 @@ k6 run -e STOCK=50 -e USERS=200 -e CATALOG_DURATION=45s loadtest/k6/flash-sale.j
 
 The summary prints requests per second, p95, error rate, confirmed units, and `oversell_count`. The run fails if confirmed units exceed seeded stock or the inventory oversell gauge is not `0`.
 
-Payment mock defaults can fail or drop some webhooks. Confirmed units may then be lower than stock. That is not oversell.
+Payment mock defaults can fail some payments. A dropped success webhook keeps retrying until checkout accepts it, including after a timeout so a late success can refund. Confirmed units may still be lower than stock when payments fail. That is not oversell.
