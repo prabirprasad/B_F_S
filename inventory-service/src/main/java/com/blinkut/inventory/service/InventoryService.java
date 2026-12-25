@@ -127,6 +127,11 @@ public class InventoryService {
         return new ReserveResponse(reservation.id().toString(), reservation.expiresAt());
     }
 
+    @Transactional(readOnly = true)
+    public ReservationView get(UUID reservationId) {
+        return toView(requireReservation(reservationId));
+    }
+
     @Transactional
     public ReservationView hold(UUID reservationId, String userId, String orderId) {
         Reservation current = requireReservation(reservationId);

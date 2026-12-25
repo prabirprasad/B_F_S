@@ -1,0 +1,66 @@
+package com.blinkut.checkout.security;
+
+import com.blinkut.contracts.api.ErrorCode;
+import com.blinkut.contracts.api.ErrorResponse;
+import com.blinkut.platform.auth.AccessTokenService;
+import com.blinkut.platform.auth.BearerTokens;
+import com.blinkut.platform.auth.InvalidTokenException;
+import com.blinkut.platform.correlation.CorrelationIds;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.MDC;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
+public class ShopperAuthFilter extends OncePerRequestFilter {
+
+    public static final String USER_ID_ATTRIBUTE = "blinkut.userId";
+
+    private final AccessTokenService tokens;
+    private final ObjectMapper objectMapper;
+
+    public ShopperAuthFilter(AccessTokenService tokens, ObjectMapper objectMapper) {
+        this.tokens = tokens;
+        this.objectMapper = objectMapper;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        if ("POST".equalsIgnoreCase(request.getMethod()) && "/api/checkout".equals(path)) {
+            return false;
+        }
+        return !path.startsWith("/api/orders/");
+    }
+
+    @Override
+    protected void doFilterInternal(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain
+    ) throws ServletException, IOException {
+        try {
+            String token = BearerTokens.extract(request.getHeader("Authorization"));
+            String userId = tokens.requireUserId(token);
+            request.setAttribute(USER_ID_ATTRIBUTE, userId);
+            filterChain.doFilter(request, response);
+        } catch (InvalidTokenException ex) {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            objectMapper.writeValue(
+                    response.getOutputStream(),
+                    new ErrorResponse(ErrorCode.UNAUTHORIZED, ex.getMessage(), MDC.get(CorrelationIds.MDC_KEY))
+            );
+        }
+    }
+}

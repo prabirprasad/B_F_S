@@ -23,6 +23,8 @@
         <module>platform</module>
         <module>inventory-service</module>
         <module>catalog-service</module>
+        <module>checkout-service</module>
+        <module>payment-mock</module>
     </modules>
 
     <properties>

@@ -1,0 +1,74 @@
+server:
+  port: ${CHECKOUT_PORT:8081}
+
+spring:
+  application:
+    name: checkout-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/blinkut}
+    username: ${SPRING_DATASOURCE_USERNAME:blinkut}
+    password: ${SPRING_DATASOURCE_PASSWORD:blinkut}
+    hikari:
+      maximum-pool-size: 32
+      minimum-idle: 4
+      connection-timeout: 3000
+  flyway:
+    enabled: true
+    schemas: checkout
+    default-schema: checkout
+    create-schemas: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      fail-fast: false
+    producer:
+      acks: all
+      retries: 2147483647
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        delivery.timeout.ms: 120000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+blinkut:
+  checkout:
+    token-secret: ${TOKEN_SECRET:dev-token-secret-change-me-please-32b}
+    token-ttl-seconds: ${TOKEN_TTL_SECONDS:3600}
+    internal-token: ${INTERNAL_TOKEN:dev-internal-token}
+    inventory-base-url: ${INVENTORY_BASE_URL:http://localhost:8080}
+    payment-base-url: ${PAYMENT_BASE_URL:http://localhost:8083}
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:whsec_aiopen_r2_test}
+    webhook-skew-seconds: 300
+    payment-timeout-seconds: ${PAYMENT_TIMEOUT_SECONDS:120}
+    unit-price: ${CHECKOUT_UNIT_PRICE:19900}
+    timeout-sweep-ms: 1000
+    outbox-relay-enabled: ${OUTBOX_RELAY_ENABLED:true}
+    outbox-relay-interval-ms: ${OUTBOX_RELAY_INTERVAL_MS:100}
+    outbox-relay-batch-size: 100
+    orders-topic: checkout.orders.v1
+    orders-topic-partitions: 12
+
+logging:
+  level:
+    root: INFO
+    com.blinkut: INFO

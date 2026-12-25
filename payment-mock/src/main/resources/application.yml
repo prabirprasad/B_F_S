@@ -1,0 +1,54 @@
+server:
+  port: ${PAYMENT_PORT:8083}
+
+spring:
+  application:
+    name: payment-mock
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/blinkut}
+    username: ${SPRING_DATASOURCE_USERNAME:blinkut}
+    password: ${SPRING_DATASOURCE_PASSWORD:blinkut}
+    hikari:
+      maximum-pool-size: 16
+      minimum-idle: 2
+      connection-timeout: 3000
+  flyway:
+    enabled: true
+    schemas: payment
+    default-schema: payment
+    create-schemas: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+blinkut:
+  payment:
+    internal-token: ${INTERNAL_TOKEN:dev-internal-token}
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:whsec_aiopen_r2_test}
+    checkout-webhook-url: ${CHECKOUT_WEBHOOK_URL:http://localhost:8081/api/payments/webhook}
+    delay-ms: ${PAYMENT_DELAY_MS:1500}
+    fail-rate: ${PAYMENT_FAIL_RATE:0.1}
+    drop-rate: ${PAYMENT_DROP_RATE:0.05}
+    duplicate-rate: ${PAYMENT_DUPLICATE_RATE:0.1}
+    dispatcher-interval-ms: 250
+
+logging:
+  level:
+    root: INFO
+    com.blinkut: INFO

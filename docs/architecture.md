@@ -23,6 +23,13 @@ Client
                  -> catalog-service :8082
                       -> PostgreSQL schema catalog
                       -> Redis cache
+  -> checkout-service :8081
+       -> PostgreSQL schema checkout
+       -> inventory hold / confirm / release
+       -> payment-mock :8083
+            -> signed webhook back to checkout
+       -> outbox relay
+            -> Redpanda topic checkout.orders.v1
 ```
 
 Public paths served now:
@@ -30,12 +37,18 @@ Public paths served now:
 - `GET /api/stores/{storeId}/products` on catalog `:8082`
 - `POST /api/eval/setup` on inventory `:8080`
 - `POST /api/cart/reserve` on inventory `:8080`
+- `POST /api/checkout` on checkout `:8081`
+- `GET /api/orders/{id}` on checkout `:8081`
+- `POST /api/payments/webhook` on checkout `:8081`
 
 Internal paths:
 
+- `GET /internal/reservations/{id}`
 - `POST /internal/reservations/{id}/hold`
 - `POST /internal/reservations/{id}/confirm`
 - `POST /internal/reservations/{id}/release`
+- `POST /internal/payments`
+- `POST /internal/payments/{id}/refund`
 - `GET /internal/outbox`
 - `POST /internal/outbox/replay`
 
@@ -43,7 +56,8 @@ Internal paths:
 
 - Inventory is the only writer of `available` / `reserved` / `on_hand`.
 - Catalog projects inventory events into `catalog.store_products`. It never decrements stock.
-- Checkout will own orders and ask inventory to hold, confirm, or release.
+- Checkout owns orders and asks inventory to hold, confirm, or release. It never decrements stock itself.
+- Payment mock owns payment intents and webhook delivery.
 - Redis is a catalog cache. A stale cache can show old stock; reserve still hits Inventory.
 
 ## Catalog reads
@@ -68,3 +82,16 @@ Stock changes and `inventory.outbox` inserts share one transaction. The relay is
 If the process crashes after the ack and before the mark, the row is republished. Consumers drop duplicates by `eventId`. Reserve still succeeds when Redpanda is down; events wait in PostgreSQL.
 
 `POST /internal/outbox/replay` republishes the outbox in id order so a consumer can rebuild.
+
+Checkout uses the same outbox rule for `checkout.orders.v1`, keyed by `orderId`.
+
+## Checkout saga
+
+1. Look up `Idempotency-Key`. A retry returns the stored order.
+2. Insert `PENDING_PAYMENT` uniquely on the key and on `reservation_id`.
+3. Hold the reservation, then create a payment intent.
+4. A signed success webhook confirms inventory and marks the order `CONFIRMED`.
+5. Failure or the 120s timeout releases inventory and marks the order `FAILED`.
+6. A success webhook after failure refunds the payment and does not confirm stock.
+
+Webhook verification uses the raw body, HMAC-SHA256, and a timestamp skew window.

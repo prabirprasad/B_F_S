@@ -126,6 +126,15 @@ class InventoryApiIT {
         String orderId = UUID.randomUUID().toString();
 
         HttpHeaders internal = internalHeaders();
+        ResponseEntity<Map> viewed = rest.exchange(
+                "/internal/reservations/" + reservationId,
+                HttpMethod.GET,
+                new HttpEntity<>(internal),
+                Map.class
+        );
+        assertThat(viewed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(viewed.getBody()).containsEntry("status", "ACTIVE");
+
         Map<String, String> holdBody = Map.of(
                 "user_id", setup.users().get(0).id(),
                 "order_id", orderId

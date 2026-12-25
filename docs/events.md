@@ -161,4 +161,4 @@ Partition key: `orderId`
 
 Write the business row and the outbox row in one PostgreSQL transaction. Publish only after that commit. Mark the outbox row published only after the broker ack. Delivery is at-least-once. Consumers are idempotent.
 
-The inventory relay publishes to `inventory.events.v1` with key `storeId:productId`. Replay is `POST /internal/outbox/replay` with header `X-Internal-Token`.
+The inventory relay publishes to `inventory.events.v1` with key `storeId:productId`. The checkout relay publishes to `checkout.orders.v1` with key `orderId`. Replay is `POST /internal/outbox/replay` with header `X-Internal-Token`.
