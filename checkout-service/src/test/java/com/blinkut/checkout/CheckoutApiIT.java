@@ -215,6 +215,23 @@ class CheckoutApiIT {
     }
 
     @Test
+    void sameKeyForDifferentReservationIsRejected() {
+        String firstReservation = seedReservation();
+        String secondReservation = seedReservation();
+        String token = token();
+        String key = UUID.randomUUID().toString();
+        checkout(token, firstReservation, key);
+
+        ResponseEntity<Map> conflict = rest.exchange(
+                "/api/checkout",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("reservation_id", secondReservation), checkoutHeaders(token, key)),
+                Map.class
+        );
+        assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
     void failedWebhookReleasesReservation() throws Exception {
         String reservationId = seedReservation();
         OrderResponse order = checkout(token(), reservationId, UUID.randomUUID().toString());

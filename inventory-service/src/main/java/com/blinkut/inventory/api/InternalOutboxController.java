@@ -5,12 +5,14 @@ import com.blinkut.inventory.service.OutboxRelay;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import com.blinkut.platform.observability.PoolPressure;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import javax.sql.DataSource;
 import java.util.Map;
 
 @RestController
@@ -21,10 +23,16 @@ public class InternalOutboxController {
 
     private final InventoryRepository repository;
     private final ObjectProvider<OutboxRelay> relay;
+    private final DataSource dataSource;
 
-    public InternalOutboxController(InventoryRepository repository, ObjectProvider<OutboxRelay> relay) {
+    public InternalOutboxController(
+            InventoryRepository repository,
+            ObjectProvider<OutboxRelay> relay,
+            DataSource dataSource
+    ) {
         this.repository = repository;
         this.relay = relay;
+        this.dataSource = dataSource;
     }
 
     @GetMapping
@@ -32,6 +40,7 @@ public class InternalOutboxController {
     public Map<String, Object> status() {
         return Map.of(
                 "unpublished", repository.unpublishedOutboxCount(),
+                "poolWaiting", PoolPressure.waitingThreads(dataSource),
                 "relayEnabled", relay.getIfAvailable() != null
         );
     }

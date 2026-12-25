@@ -73,6 +73,7 @@ public class CheckoutService {
         OrderRecord existing = repository.findByIdempotencyKey(idempotencyKey).orElse(null);
         if (existing != null) {
             requireOwner(existing, userId);
+            requireSameReservation(existing, reservationId);
             return resume(existing);
         }
 
@@ -91,6 +92,7 @@ public class CheckoutService {
             OrderRecord raced = repository.findByIdempotencyKey(idempotencyKey).orElse(null);
             if (raced != null) {
                 requireOwner(raced, userId);
+                requireSameReservation(raced, reservationId);
                 return resume(raced);
             }
             throw ApiException.conflict("Reservation already has an order");
@@ -351,6 +353,12 @@ public class CheckoutService {
     private static void requireOwner(OrderRecord order, String userId) {
         if (!order.userId().equals(userId)) {
             throw ApiException.notFound("Order not found");
+        }
+    }
+
+    private static void requireSameReservation(OrderRecord order, UUID reservationId) {
+        if (!order.reservationId().equals(reservationId)) {
+            throw ApiException.conflict("Idempotency-Key is already bound to another reservation");
         }
     }
 

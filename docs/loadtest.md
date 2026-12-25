@@ -4,7 +4,7 @@ The k6 script is [`loadtest/k6/flash-sale.js`](../loadtest/k6/flash-sale.js). It
 
 ## What it does
 
-1. `POST /api/eval/setup` with a small stock and many users.
+1. `POST /api/eval/setup` with a small stock and many users, then wait until catalog `available` matches the seeded stock.
 2. Concurrent `POST /api/cart/reserve`.
 3. Winners `POST /api/checkout` with a unique `Idempotency-Key`.
 4. Poll `GET /api/orders/{id}` until the payment webhook settles the order.

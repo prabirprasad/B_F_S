@@ -36,20 +36,28 @@ public class OutboxBackpressure {
 
     @Scheduled(fixedDelayString = "${blinkut.gateway.outbox-poll-ms:1000}")
     public void poll() {
-        int inventoryLag = unpublished(properties.inventoryBaseUrl());
-        int checkoutLag = unpublished(properties.checkoutBaseUrl());
-        if (inventoryLag < 0 || checkoutLag < 0) {
+        BackendPressure inventory = pressure(properties.inventoryBaseUrl());
+        BackendPressure checkout = pressure(properties.checkoutBaseUrl());
+        if (inventory.unknown() || checkout.unknown()) {
             return;
         }
-        boolean lagging = inventoryLag > properties.outboxLagThreshold()
-                || checkoutLag > properties.outboxLagThreshold();
+        boolean lagging = inventory.unpublished() > properties.outboxLagThreshold()
+                || checkout.unpublished() > properties.outboxLagThreshold()
+                || inventory.poolWaiting() > 0
+                || checkout.poolWaiting() > 0;
         shedding.set(lagging);
         if (lagging) {
-            log.warn("Shedding reserve/checkout because outbox lag inventory={} checkout={}", inventoryLag, checkoutLag);
+            log.warn(
+                    "Shedding reserve/checkout because of backpressure inventoryLag={} checkoutLag={} inventoryPoolWait={} checkoutPoolWait={}",
+                    inventory.unpublished(),
+                    checkout.unpublished(),
+                    inventory.poolWaiting(),
+                    checkout.poolWaiting()
+            );
         }
     }
 
-    private int unpublished(String baseUrl) {
+    private BackendPressure pressure(String baseUrl) {
         try {
             Map<?, ?> body = restClient.get()
                     .uri(baseUrl + "/internal/outbox")
@@ -57,11 +65,21 @@ public class OutboxBackpressure {
                     .retrieve()
                     .body(Map.class);
             if (body == null || body.get("unpublished") == null) {
-                return -1;
+                return BackendPressure.missing();
             }
-            return Integer.parseInt(body.get("unpublished").toString());
+            int unpublished = Integer.parseInt(body.get("unpublished").toString());
+            int poolWaiting = body.get("poolWaiting") == null
+                    ? 0
+                    : Integer.parseInt(body.get("poolWaiting").toString());
+            return new BackendPressure(unpublished, poolWaiting, false);
         } catch (RuntimeException ex) {
-            return -1;
+            return BackendPressure.missing();
+        }
+    }
+
+    private record BackendPressure(int unpublished, int poolWaiting, boolean unknown) {
+        static BackendPressure missing() {
+            return new BackendPressure(-1, 0, true);
         }
     }
 }

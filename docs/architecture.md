@@ -46,6 +46,8 @@ Public paths are served by the gateway on `:8084` and forwarded to the owning se
 - `GET /api/stores/{storeId}/products` -> catalog `:8082`
 - `POST /api/eval/setup` -> inventory `:8080`
 - `POST /api/cart/reserve` -> inventory `:8080`
+- `GET /api/products/{productId}/nearest` -> inventory `:8080`
+- `POST /api/cart/reserve-nearest` -> inventory `:8080`
 - `POST /api/checkout` -> checkout `:8081`
 - `GET /api/orders/{id}` -> checkout `:8081`
 - `POST /api/payments/webhook` -> checkout `:8081`
@@ -73,11 +75,11 @@ Internal paths:
 
 ## Gateway spike protection
 
-The gateway validates Bearer tokens, rate-limits per user and IP, and puts flash-product reserves in a Redis waiting room. Callers who are not admitted get `429` and `Retry-After`. Inventory and checkout calls use bulkheads and timeouts. If those backends stall, reserve and checkout shed with `429` while catalog reads still go to the catalog service. A cached `available=0` hint can return `409` without taking the inventory row lock. Outbox lag above the configured threshold also sheds writes.
+The gateway validates Bearer tokens, rate-limits per user and IP, and puts flash-product reserves in a Redis waiting room. Callers who are not admitted get `429` and `Retry-After`. Inventory and checkout calls use bulkheads and timeouts. If those backends stall, reserve and checkout shed with `429` while catalog reads still go to the catalog service. A cached `available=0` hint can return `409` without taking the inventory row lock, but only while catalog stock is `FRESH`. Outbox lag or Hikari pool waiters also shed writes.
 
 ## Catalog reads
 
-`GET /api/stores/{storeId}/products` reads Redis, then the catalog Postgres read model. It does not call Inventory. If the consumer is unhealthy, products are still returned with `stock_status=APPROXIMATE`.
+`GET /api/stores/{storeId}/products` reads Redis, then the catalog Postgres read model. It does not call Inventory. If the consumer is unhealthy or Kafka `records-lag-max` is above zero, products are still returned with `stock_status=APPROXIMATE`.
 
 Cache keys are invalidated after the projection transaction commits. A short TTL limits the damage of a missed invalidation. Concurrent misses for the same store share one database load.
 
@@ -102,7 +104,7 @@ Checkout uses the same outbox rule for `checkout.orders.v1`, keyed by `orderId`.
 
 ## Checkout saga
 
-1. Look up `Idempotency-Key`. A retry returns the stored order.
+1. Look up `Idempotency-Key`. A retry returns the stored order. The same key cannot be reused for a different reservation.
 2. Insert `PENDING_PAYMENT` uniquely on the key and on `reservation_id`.
 3. Hold the reservation, then create a payment intent.
 4. A signed success webhook confirms inventory and marks the order `CONFIRMED`.

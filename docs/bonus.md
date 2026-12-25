@@ -8,4 +8,4 @@
 
 ## Restock suggestions
 
-`GET /internal/inventory/restock-suggestions?windowMinutes=60` uses confirmed reservation velocity and current available stock. It needs `X-Internal-Token`.
+`GET /internal/inventory/restock-suggestions?windowMinutes=60` uses confirmed reservation velocity since the last eval seed and current available stock. It needs `X-Internal-Token`.

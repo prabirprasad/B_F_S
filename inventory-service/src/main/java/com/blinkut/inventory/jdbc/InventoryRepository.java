@@ -96,6 +96,7 @@ public class InventoryRepository {
                        COALESCE(SUM(r.qty) FILTER (
                            WHERE r.status = 'CONFIRMED'
                              AND r.updated_at >= now() - make_interval(mins => :windowMinutes)
+                             AND r.updated_at >= s.seeded_at
                        ), 0) AS sold
                   FROM inventory.stock_items s
                   LEFT JOIN inventory.reservations r
@@ -120,8 +121,8 @@ public class InventoryRepository {
     public void insertStockIfAbsent(String storeId, String productId, int stock) {
         jdbc.update(
                 """
-                INSERT INTO inventory.stock_items (store_id, product_id, on_hand, reserved, available, version, updated_at)
-                VALUES (:storeId, :productId, :stock, 0, :stock, 1, now())
+                INSERT INTO inventory.stock_items (store_id, product_id, on_hand, reserved, available, version, updated_at, seeded_at)
+                VALUES (:storeId, :productId, :stock, 0, :stock, 1, now(), now())
                 ON CONFLICT (store_id, product_id) DO NOTHING
                 """,
                 stockParams(storeId, productId).addValue("stock", stock)
@@ -136,7 +137,8 @@ public class InventoryRepository {
                        reserved = 0,
                        available = :stock,
                        version = version + 1,
-                       updated_at = now()
+                       updated_at = now(),
+                       seeded_at = now()
                  WHERE store_id = :storeId AND product_id = :productId
                 RETURNING store_id, product_id, on_hand, reserved, available, version
                 """,
