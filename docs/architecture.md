@@ -132,3 +132,7 @@ k6 seeds stock through `POST /api/eval/setup`, hammers reserve and checkout, wai
 ## Storefront
 
 The Vite client lists catalog products, waits in the gateway waiting room, reserves, checks out with an `Idempotency-Key`, and polls order status. It shows the correlation id on errors. Catalog stock is never the write path. Details are in [`frontend.md`](frontend.md).
+
+## Chaos, Helm, and bonus
+
+Catalog and notification consumers can be killed and restarted; they catch up without double apply. Dead notifications replay from `notify.dlq.v1`. Helm deploys the services. Nearest-store reserve and restock suggestions sit beside the original public contracts. See [`chaos.md`](chaos.md), [`helm.md`](helm.md), and [`bonus.md`](bonus.md).

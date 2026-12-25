@@ -90,6 +90,60 @@ public class GatewayController {
         }
     }
 
+    @GetMapping("/api/products/{productId}/nearest")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Rank stores for a product by distance")
+    public ResponseEntity<byte[]> nearest(@PathVariable String productId, HttpServletRequest request) {
+        ResponseEntity<byte[]> limited = guardClient(request, false);
+        if (limited != null) {
+            return limited;
+        }
+        if (!bulkheads.tryInventory()) {
+            return tooManyRequests(properties.retryAfterSeconds());
+        }
+        try {
+            return proxy.forward(properties.inventoryBaseUrl(), properties.inventoryReadTimeoutMs(), request, null);
+        } catch (ResourceAccessException ex) {
+            return tooManyRequests(properties.retryAfterSeconds());
+        } finally {
+            bulkheads.releaseInventory();
+        }
+    }
+
+    @PostMapping("/api/cart/reserve-nearest")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Reserve from the nearest store that has stock")
+    public ResponseEntity<byte[]> reserveNearest(@RequestBody byte[] body, HttpServletRequest request) {
+        ResponseEntity<byte[]> limited = guardWrite(request);
+        if (limited != null) {
+            metrics.reserveShed();
+            return limited;
+        }
+        if (!bulkheads.tryInventory()) {
+            metrics.reserveShed();
+            return tooManyRequests(properties.retryAfterSeconds());
+        }
+        try {
+            ResponseEntity<byte[]> response = proxy.forward(
+                    properties.inventoryBaseUrl(),
+                    properties.inventoryReadTimeoutMs(),
+                    request,
+                    body
+            );
+            if (response.getStatusCode().value() == 409) {
+                metrics.reserveSoldOut();
+            } else if (response.getStatusCode().value() == 429) {
+                metrics.reserveShed();
+            }
+            return response;
+        } catch (ResourceAccessException ex) {
+            metrics.reserveShed();
+            return tooManyRequests(properties.retryAfterSeconds());
+        } finally {
+            bulkheads.releaseInventory();
+        }
+    }
+
     @PostMapping("/api/cart/reserve")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Reserve stock")

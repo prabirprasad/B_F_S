@@ -12,6 +12,8 @@ Each backend also publishes its own OpenAPI on its port under `/v3/api-docs`.
 | `GET` | `/api/orders/{id}` | Bearer | checkout |
 | `POST` | `/api/payments/webhook` | `X-Signature` | checkout |
 | `POST` | `/api/eval/setup` | none, only if `EVAL_ENABLED=true` | inventory |
+| `GET` | `/api/products/{productId}/nearest` | Bearer | inventory |
+| `POST` | `/api/cart/reserve-nearest` | Bearer | inventory |
 
 The AI ops copilot is not a public shopper route. It listens on `:8086`:
 
@@ -24,7 +26,7 @@ The AI ops copilot is not a public shopper route. It listens on `:8086`:
 
 Internal routes use `X-Internal-Token`:
 
-- inventory hold, confirm, release, outbox replay
+- inventory hold, confirm, release, outbox replay, restock suggestions
 - payment create and refund
 - checkout outbox replay
 - notification list and DLQ replay

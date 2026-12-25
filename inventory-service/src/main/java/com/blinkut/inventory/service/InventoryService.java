@@ -1,7 +1,9 @@
 package com.blinkut.inventory.service;
 
 import com.blinkut.contracts.api.EvalSetupResponse;
+import com.blinkut.contracts.api.NearestStoresResponse;
 import com.blinkut.contracts.api.ReservationView;
+import com.blinkut.contracts.api.ReserveNearestResponse;
 import com.blinkut.contracts.api.ReserveResponse;
 import com.blinkut.contracts.event.EventTypes;
 import com.blinkut.contracts.event.ReleaseReasons;
@@ -9,6 +11,7 @@ import com.blinkut.inventory.config.InventoryProperties;
 import com.blinkut.inventory.domain.Reservation;
 import com.blinkut.inventory.domain.ReservationStatus;
 import com.blinkut.inventory.domain.StockItem;
+import com.blinkut.inventory.domain.StoreStock;
 import com.blinkut.inventory.jdbc.InventoryRepository;
 import com.blinkut.inventory.metrics.InventoryMetrics;
 import com.blinkut.platform.api.ApiException;
@@ -18,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +52,7 @@ public class InventoryService {
 
     @Transactional
     public EvalSetupResponse seed(String storeId, String productId, int stock, int userCount) {
+        repository.upsertStore(storeId, storeId, 12.9716, 77.5946);
         StockItem locked = repository.lockStock(storeId, productId).orElse(null);
         if (locked == null) {
             repository.insertStockIfAbsent(storeId, productId, stock);
@@ -92,6 +97,10 @@ public class InventoryService {
 
     @Transactional
     public ReserveResponse reserve(String userId, String storeId, String productId, int qty) {
+        return reserveInTx(userId, storeId, productId, qty);
+    }
+
+    private ReserveResponse reserveInTx(String userId, String storeId, String productId, int qty) {
         StockItem updated = repository.tryReserve(storeId, productId, qty).orElse(null);
         if (updated == null) {
             if (repository.findStock(storeId, productId).isEmpty()) {
@@ -131,6 +140,92 @@ public class InventoryService {
         );
         metrics.reserveSucceeded();
         return new ReserveResponse(reservation.id().toString(), reservation.expiresAt());
+    }
+
+    @Transactional(readOnly = true)
+    public NearestStoresResponse nearestStores(String productId, double lat, double lng) {
+        List<NearestStoresResponse.StoreOffer> offers = repository.storesSelling(productId).stream()
+                .map(store -> new RankedStore(store, Geo.distanceKm(lat, lng, store.lat(), store.lng())))
+                .sorted(Comparator.comparingDouble(RankedStore::distanceKm))
+                .map(ranked -> new NearestStoresResponse.StoreOffer(
+                        ranked.store().storeId(),
+                        ranked.store().name(),
+                        ranked.store().available(),
+                        roundKm(ranked.distanceKm())
+                ))
+                .toList();
+        return new NearestStoresResponse(productId, offers);
+    }
+
+    @Transactional
+    public ReserveNearestResponse reserveNearest(String userId, String productId, int qty, double lat, double lng) {
+        List<RankedStore> ranked = repository.storesSelling(productId).stream()
+                .filter(store -> store.available() >= qty)
+                .map(store -> new RankedStore(store, Geo.distanceKm(lat, lng, store.lat(), store.lng())))
+                .sorted(Comparator.comparingDouble(RankedStore::distanceKm))
+                .toList();
+        if (ranked.isEmpty()) {
+            if (repository.storesSelling(productId).isEmpty()) {
+                throw ApiException.notFound("No store sells this product");
+            }
+            metrics.reserveSoldOut();
+            throw ApiException.soldOut();
+        }
+        ApiException lastSoldOut = null;
+        for (RankedStore candidate : ranked) {
+            try {
+                ReserveResponse reserved = reserveInTx(userId, candidate.store().storeId(), productId, qty);
+                return new ReserveNearestResponse(
+                        reserved.reservationId(),
+                        reserved.expiresAt(),
+                        candidate.store().storeId(),
+                        roundKm(candidate.distanceKm())
+                );
+            } catch (ApiException ex) {
+                if (ex.code() == com.blinkut.contracts.api.ErrorCode.SOLD_OUT) {
+                    lastSoldOut = ex;
+                    continue;
+                }
+                throw ex;
+            }
+        }
+        throw lastSoldOut == null ? ApiException.soldOut() : lastSoldOut;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> restockSuggestions(int windowMinutes) {
+        int window = Math.max(windowMinutes, 1);
+        List<Map<String, Object>> suggestions = new ArrayList<>();
+        for (InventoryRepository.RestockRow row : repository.restockRows(window)) {
+            double velocityPerHour = row.sold() * (60.0 / window);
+            int coverHours = 2;
+            int target = (int) Math.ceil(velocityPerHour * coverHours);
+            int suggest = Math.max(target - row.available(), 0);
+            if (suggest == 0 && row.available() > 0) {
+                continue;
+            }
+            if (row.sold() == 0 && row.available() > 0) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("store_id", row.storeId());
+            item.put("product_id", row.productId());
+            item.put("available", row.available());
+            item.put("on_hand", row.onHand());
+            item.put("sold_in_window", row.sold());
+            item.put("window_minutes", window);
+            item.put("velocity_per_hour", Math.round(velocityPerHour * 100.0) / 100.0);
+            item.put("suggested_restock", Math.max(suggest, row.available() == 0 ? 10 : 0));
+            suggestions.add(item);
+        }
+        return suggestions;
+    }
+
+    private static double roundKm(double km) {
+        return Math.round(km * 100.0) / 100.0;
+    }
+
+    private record RankedStore(StoreStock store, double distanceKm) {
     }
 
     @Transactional(readOnly = true)

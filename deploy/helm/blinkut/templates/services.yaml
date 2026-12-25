@@ -1,0 +1,73 @@
+{{- range $name, $svc := .Values.services }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svc.module }}
+  labels:
+    app: {{ $svc.module }}
+spec:
+  selector:
+    app: {{ $svc.module }}
+  ports:
+    - port: {{ $svc.port }}
+      targetPort: {{ $svc.port }}
+  {{- if eq $name "gateway" }}
+  type: NodePort
+  {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $svc.module }}
+spec:
+  selector:
+    matchLabels:
+      app: {{ $svc.module }}
+  template:
+    metadata:
+      labels:
+        app: {{ $svc.module }}
+    spec:
+      containers:
+        - name: {{ $svc.module }}
+          image: "{{ $.Values.image.registry }}/{{ $svc.module }}:{{ $.Values.image.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ $svc.port }}
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://postgres:5432/{{ $.Values.postgres.database }}
+            - name: SPRING_DATASOURCE_USERNAME
+              value: {{ $.Values.postgres.user | quote }}
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: {{ $.Values.postgres.password | quote }}
+            - name: REDIS_HOST
+              value: redis
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: redpanda:9092
+            - name: EVAL_ENABLED
+              value: {{ $.Values.evalEnabled | quote }}
+            - name: TOKEN_SECRET
+              value: {{ $.Values.tokenSecret | quote }}
+            - name: INTERNAL_TOKEN
+              value: {{ $.Values.internalToken | quote }}
+            - name: INVENTORY_BASE_URL
+              value: http://inventory-service:8080
+            - name: CHECKOUT_BASE_URL
+              value: http://checkout-service:8081
+            - name: CATALOG_BASE_URL
+              value: http://catalog-service:8082
+            - name: PAYMENT_BASE_URL
+              value: http://payment-mock:8083
+            - name: CHECKOUT_WEBHOOK_URL
+              value: http://checkout-service:8081/api/payments/webhook
+            - name: LOG_DIR
+              value: /tmp/logs
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: {{ $svc.port }}
+            initialDelaySeconds: 20
+            periodSeconds: 5
+---
+{{- end }}

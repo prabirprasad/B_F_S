@@ -1,0 +1,9 @@
+.git
+.idea
+.tools
+**/target
+**/node_modules
+frontend/dist
+logs
+k6-results
+*.log

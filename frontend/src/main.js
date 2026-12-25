@@ -74,9 +74,11 @@ function renderProducts(catalog) {
       <p class="muted">${escapeHtml(product.product_id)}</p>
       <p class="price">${formatPrice(product.price)}</p>
       <p>Available ${product.available} · ${escapeHtml(product.stock_status || 'UNKNOWN')}</p>
-      <button type="button">Reserve</button>
+      <button type="button" data-action="reserve">Reserve</button>
+      <button type="button" data-action="nearest">Nearest store</button>
     `;
-    card.querySelector('button').addEventListener('click', () => reserve(product.product_id));
+    card.querySelector('[data-action="reserve"]').addEventListener('click', () => reserve(product.product_id));
+    card.querySelector('[data-action="nearest"]').addEventListener('click', () => reserveNearest(product.product_id));
     productsEl.appendChild(card);
   });
 }
@@ -102,6 +104,27 @@ async function reserve(productId) {
     if (err instanceof ApiError && err.status === 409) {
       await loadProducts();
     }
+  }
+}
+
+async function reserveNearest(productId) {
+  clearError();
+  hide(waitingEl);
+  const token = tokenInput.value.trim();
+  try {
+    const { payload } = await api('/api/cart/reserve-nearest', {
+      method: 'POST',
+      token,
+      body: { product_id: productId, qty: 1, lat: 12.9716, lng: 77.5946 }
+    });
+    storeIdInput.value = payload.store_id;
+    await checkout(payload.reservation_id);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 429) {
+      showWaiting(err, () => reserveNearest(productId));
+      return;
+    }
+    showApiError(err);
   }
 }
 

@@ -4,6 +4,7 @@ import com.blinkut.inventory.domain.OutboxRecord;
 import com.blinkut.inventory.domain.Reservation;
 import com.blinkut.inventory.domain.ReservationStatus;
 import com.blinkut.inventory.domain.StockItem;
+import com.blinkut.inventory.domain.StoreStock;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -49,6 +50,71 @@ public class InventoryRepository {
                 STOCK_MAPPER
         );
         return rows.stream().findFirst();
+    }
+
+    public void upsertStore(String storeId, String name, double lat, double lng) {
+        jdbc.update(
+                """
+                INSERT INTO inventory.stores (store_id, name, lat, lng)
+                VALUES (:storeId, :name, :lat, :lng)
+                ON CONFLICT (store_id) DO NOTHING
+                """,
+                new MapSqlParameterSource()
+                        .addValue("storeId", storeId)
+                        .addValue("name", name)
+                        .addValue("lat", lat)
+                        .addValue("lng", lng)
+        );
+    }
+
+    public List<StoreStock> storesSelling(String productId) {
+        return jdbc.query(
+                """
+                SELECT s.store_id, s.name, s.lat, s.lng, i.available
+                  FROM inventory.stock_items i
+                  JOIN inventory.stores s ON s.store_id = i.store_id
+                 WHERE i.product_id = :productId
+                """,
+                new MapSqlParameterSource("productId", productId),
+                (rs, rowNum) -> new StoreStock(
+                        rs.getString("store_id"),
+                        rs.getString("name"),
+                        rs.getDouble("lat"),
+                        rs.getDouble("lng"),
+                        rs.getInt("available")
+                )
+        );
+    }
+
+    public List<RestockRow> restockRows(int windowMinutes) {
+        return jdbc.query(
+                """
+                SELECT s.store_id,
+                       s.product_id,
+                       s.available,
+                       s.on_hand,
+                       COALESCE(SUM(r.qty) FILTER (
+                           WHERE r.status = 'CONFIRMED'
+                             AND r.updated_at >= now() - make_interval(mins => :windowMinutes)
+                       ), 0) AS sold
+                  FROM inventory.stock_items s
+                  LEFT JOIN inventory.reservations r
+                    ON r.store_id = s.store_id AND r.product_id = s.product_id
+                 GROUP BY s.store_id, s.product_id, s.available, s.on_hand
+                 ORDER BY sold DESC, s.available ASC
+                """,
+                new MapSqlParameterSource("windowMinutes", windowMinutes),
+                (rs, rowNum) -> new RestockRow(
+                        rs.getString("store_id"),
+                        rs.getString("product_id"),
+                        rs.getInt("available"),
+                        rs.getInt("on_hand"),
+                        rs.getInt("sold")
+                )
+        );
+    }
+
+    public record RestockRow(String storeId, String productId, int available, int onHand, int sold) {
     }
 
     public void insertStockIfAbsent(String storeId, String productId, int stock) {

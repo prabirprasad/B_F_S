@@ -1,0 +1,43 @@
+image:
+  registry: blinkut
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+evalEnabled: true
+tokenSecret: dev-token-secret-change-me-please-32b
+internalToken: dev-internal-token
+
+postgres:
+  enabled: true
+  database: blinkut
+  user: blinkut
+  password: blinkut
+
+redis:
+  enabled: true
+
+redpanda:
+  enabled: true
+
+services:
+  inventory:
+    module: inventory-service
+    port: 8080
+  catalog:
+    module: catalog-service
+    port: 8082
+  checkout:
+    module: checkout-service
+    port: 8081
+  payment:
+    module: payment-mock
+    port: 8083
+  gateway:
+    module: gateway
+    port: 8084
+  notify:
+    module: notification-worker
+    port: 8085
+  aiops:
+    module: ai-ops
+    port: 8086

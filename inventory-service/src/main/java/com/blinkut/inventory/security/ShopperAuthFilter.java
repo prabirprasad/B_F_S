@@ -36,8 +36,12 @@ public class ShopperAuthFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !"POST".equalsIgnoreCase(request.getMethod())
-                || !"/api/cart/reserve".equals(request.getRequestURI());
+        String path = request.getRequestURI();
+        if ("POST".equalsIgnoreCase(request.getMethod())
+                && ("/api/cart/reserve".equals(path) || "/api/cart/reserve-nearest".equals(path))) {
+            return false;
+        }
+        return !("GET".equalsIgnoreCase(request.getMethod()) && path.startsWith("/api/products/"));
     }
 
     @Override

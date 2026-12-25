@@ -2,7 +2,7 @@
 
 Zero-oversell inventory for a festival spike across 500 dark stores.
 
-This repository is built in sections. Inventory reserve, the outbox relay, the catalog read model, the checkout saga, the gateway, the notification worker, observability, the k6 load test, the AI ops copilot, and the JavaScript storefront are in place.
+This repository is built in sections. Inventory reserve, the outbox relay, the catalog read model, the checkout saga, the gateway, the notification worker, observability, the k6 load test, the AI ops copilot, the JavaScript storefront, chaos drills, Helm, and the bonus fulfilment paths are in place.
 
 The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 
@@ -27,6 +27,9 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 - k6 load test with an oversell assertion in [`docs/loadtest.md`](docs/loadtest.md)
 - AI ops copilot and MCP server in [`docs/ai-ops.md`](docs/ai-ops.md)
 - JavaScript storefront in [`docs/frontend.md`](docs/frontend.md)
+- Chaos drills and DLQ replay in [`docs/chaos.md`](docs/chaos.md)
+- Helm chart in [`docs/helm.md`](docs/helm.md)
+- Nearest-store fulfilment and restock suggestions in [`docs/bonus.md`](docs/bonus.md)
 
 Observability is in [`docs/observability.md`](docs/observability.md). Grafana is `http://localhost:3000`. The storefront is `http://localhost:5173`.
 
