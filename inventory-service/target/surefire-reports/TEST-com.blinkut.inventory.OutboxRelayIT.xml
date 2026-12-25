@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="com.blinkut.inventory.OutboxRelayIT" time="0.001" tests="1" errors="0" skipped="1" failures="0" flakes="0">
+  <properties/>
+  <testcase name="reservePublishesInventoryEventAndClearsOutbox" classname="com.blinkut.inventory.OutboxRelayIT" time="0.0">
+    <skipped message="disabledWithoutDocker is true and Docker is not available"/>
+    <system-out><![CDATA[12:34:41.348 [main] INFO org.testcontainers.DockerClientFactory -- Testcontainers version: 1.21.4
+]]></system-out>
+  </testcase>
+</testsuite>

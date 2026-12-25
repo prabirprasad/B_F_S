@@ -1,0 +1,655 @@
+BLINKUT FLASH SALE — PROJECT CONTEXT
+====================================
+Role: Software Engineer (Backend) · Scale
+Problem: Zero-oversell inventory for a festival spike
+Status: Analysis only. No application code in this document.
+Stack intent: Spring Boot (Java) backend + JavaScript frontend
+Date: 2026-12-25
+
+This file is the working context for the rebuild. It captures the brief,
+the required contracts, the architecture, whether databases are needed,
+the notification worker, consistency rules, and what to implement later.
+
+
+1. PROBLEM
+----------
+Blinkut runs 500 dark stores. At 8:00 PM on a festival night it drops
+50,000 units across 20 hot products.
+
+Last year:
+- 9% of units were oversold (cancelled orders, angry customers)
+- checkout collapsed at about 3,000 requests per second
+- stock shown in the app lagged the shelves by minutes
+
+The rebuild must survive the spike:
+- never sell more units than exist
+- keep checkout up under a sudden burst
+- keep the catalog readable even when inventory is slow
+- make app stock track the shelves within seconds
+
+
+2. STACK DECISION
+-----------------
+Backend: Spring Boot (Java 21), one process per service.
+Frontend: JavaScript (browser app that calls the public APIs).
+Build: Maven or Gradle multi-module, Docker Compose for local run.
+
+Suggested modules:
+- gateway            public HTTP entry, auth, rate limit, waiting room
+- catalog-service    CQRS read model + cache
+- inventory-service  source of truth, reservations, TTL sweeper
+- checkout-service   saga, orders, idempotency, payment orchestration
+- payment-mock       delayed, signed, sometimes failing webhooks
+- notification-worker consumes order/inventory events, sends notices
+- ai-ops             copilot / MCP that answers from logs and metrics
+- frontend           JavaScript storefront
+- loadtest           k6 (JavaScript) or Gatling / Locust
+
+Why Spring Boot:
+- transactions, JPA/JDBC, Flyway, Kafka, Redis, Actuator, Micrometer
+- OpenAPI via springdoc
+- structured logging and correlation IDs are straightforward
+
+Why JavaScript on the client:
+- storefront, waiting-room polling, order-status polling
+- k6 scripts are JavaScript
+- optional small ops dashboard can also be JavaScript
+
+
+3. IS A DATABASE NEEDED?
+------------------------
+Yes. A database is required. Redis, Kafka, and in-memory maps are not
+enough on their own.
+
+Why a durable store is mandatory:
+- Inventory is the source of truth per store and product. Stock must
+  survive process restarts.
+- Reservations have a TTL and must still expire after a crash.
+- Orders, saga state, and Idempotency-Key results must be durable.
+- The outbox pattern needs a transactional table written in the same
+  commit as the business change.
+- Replay, audit, and "zero oversell" evidence need a ledger.
+- Eval setup must seed exact stock and return user tokens.
+
+Recommended stores:
+
+A. PostgreSQL  — REQUIRED, primary system of record
+   Use one Postgres cluster. Give each service its own schema so
+   services do not share tables:
+     inventory   stock, reservations, outbox, processed events
+     checkout    orders, saga steps, idempotency keys, outbox
+     catalog     product metadata, per-store read model
+     payment     mock payment intents and webhook attempts
+     notify      notification log and processed event ids
+     auth        users / tokens if not issued as signed JWTs
+
+   Postgres is the right fit because:
+   - CHECK (available >= 0) makes oversell physically impossible
+   - UNIQUE constraints make retries and duplicate webhooks safe
+   - row locks serialize the last unit of a hot product
+   - a single transaction can update stock, insert a reservation,
+     and write the outbox row (no dual write)
+
+B. Redis  — REQUIRED for the spike, not the source of truth
+   - catalog cache
+   - rate limiting
+   - waiting room (sorted set or token bucket of admissions)
+   - short-lived sold-out hints
+   - optional idempotency cache in front of Postgres
+
+   Redis may accelerate reserve admission. It must not be the only
+   place stock lives. If Redis is wrong, Postgres still refuses
+   oversell.
+
+C. Kafka or Redpanda  — REQUIRED event backbone
+   Topics carry inventory and order events. Partition key
+   storeId:productId keeps per-product order. The log is what
+   makes replay possible (requirement M4).
+
+D. What is not enough
+   - In-memory only: lost on restart, cannot prove correctness
+   - Redis only: weak durability and weak multi-row transactions
+   - SQLite: fine for a toy, poor for concurrent services and
+     the eval hammer on one hot row
+   - Broker only: a queue is not a stock ledger
+
+Minimum viable data plane for this project:
+  PostgreSQL + Redis + Kafka/Redpanda
+
+Optional later:
+  Prometheus + Grafana for RED metrics
+  Loki or a log file volume for the AI ops copilot
+
+
+4. ARCHITECTURE
+---------------
+The brief asks for 3+ services and a broker. This design uses six
+runtime pieces plus a JavaScript client.
+
+                    +------------------+
+   Browser (JS) --> | Gateway          |
+                    | auth, limits,    |
+                    | waiting room     |
+                    +--+-----+------+--+
+                       |     |      |
+           +-----------+     |      +-------------+
+           v                 v                    v
+   +---------------+  +--------------+   +----------------+
+   | Catalog       |  | Inventory    |   | Checkout       |
+   | CQRS reads    |  | SoT + TTL    |   | Saga           |
+   | Redis cache   |  | Postgres     |   | Postgres       |
+   +-------+-------+  +------+-------+   +---+--------+---+
+           ^                 |               |        |
+           |                 | outbox        |        | HTTP
+           |                 v               v        v
+           |            +------------------------+  +-------------+
+           +------------| Kafka / Redpanda       |  | Payment mock|
+             consume    | inventory.events.v1    |  | signed      |
+                        | checkout.orders.v1     |  | webhooks    |
+                        | notify.events.v1       |  +------+------+
+                        +-----------+------------+         |
+                                    |                      |
+                                    v                      |
+                           +------------------+            |
+                           | Notification     |<-----------+
+                           | worker           |  order events
+                           +------------------+
+
+Request path vs event path:
+- Reserve and checkout writes go to Inventory / Checkout over HTTP
+  (or internal HTTP) because the client needs a reservation_id and
+  an order id immediately.
+- Catalog, notifications, and read-model updates are event-driven.
+- Payment result arrives as a signed webhook, then Checkout continues
+  the saga.
+
+Service ownership:
+- Catalog never writes stock. It projects events into a read model.
+- Inventory is the only writer of available / reserved counts.
+- Checkout owns orders and the saga. It asks Inventory to hold,
+  confirm, or release. It never decrements stock itself.
+- Payment mock owns payment state and webhook delivery.
+- Notification worker owns delivery attempts, not business state.
+- Gateway owns admission control. It does not own stock.
+
+
+5. SERVICES IN DETAIL
+---------------------
+
+5.1 Gateway (Spring Boot)
+Public routes from the brief, all under /api:
+  GET  /api/stores/{storeId}/products
+  POST /api/cart/reserve
+  POST /api/checkout
+  POST /api/payments/webhook
+  GET  /api/orders/{id}
+  POST /api/eval/setup          (only if EVAL_ENABLED=true)
+
+Responsibilities:
+- Validate Bearer tokens on client routes
+- Attach / propagate X-Correlation-Id
+- Rate limit per user and per IP
+- Waiting room for flash products; reject with 429 + Retry-After
+- Shed load when Inventory or Checkout is saturated
+- Keep catalog reads available if Inventory is slow
+- Forward Idempotency-Key on checkout unchanged
+
+5.2 Catalog and read service (Spring Boot)
+CQRS read side.
+- Serves GET /api/stores/{storeId}/products from Redis, then from
+  the catalog read model in Postgres
+- Consumes inventory.events.v1 and updates available stock
+- Invalidates or rewrites the cache key for that store+product
+- Must stay up when Inventory is slow: serve last known read model
+  and mark stock as approximate if the projection is lagging
+- Target: read model updated within seconds of the inventory write
+
+5.3 Inventory service (Spring Boot)
+Source of truth per (store_id, product_id).
+
+Stock counters:
+  on_hand, reserved, available = on_hand - reserved
+  CHECK available >= 0, reserved >= 0
+
+Reservation lifecycle:
+  ACTIVE  --checkout hold-->  HELD  --payment ok-->  CONFIRMED
+     |                          |
+     +-- TTL / cancel / fail --> RELEASED
+
+Operations:
+  reserve  decrement available, increment reserved, create TTL hold
+  hold     bind reservation to an order (idempotent for same order)
+  confirm  reserved -= qty; reservation CONFIRMED; units sold
+  release  reserved -= qty; available += qty; reservation RELEASED
+  expire   sweeper releases ACTIVE/HELD rows past expires_at
+
+Concurrency rule for reserve:
+  One atomic conditional update:
+    UPDATE stock
+       SET available = available - :qty,
+           reserved  = reserved  + :qty,
+           version   = version   + 1
+     WHERE store_id = :store
+       AND product_id = :product
+       AND available >= :qty
+  If 0 rows updated, return 409 sold out.
+  Same transaction inserts the reservation and the outbox event.
+
+TTL:
+  Use the database clock. Default reservation TTL: 5 minutes
+  (configurable). A background sweeper uses SELECT ... FOR UPDATE
+  SKIP LOCKED so two instances cannot release the same hold twice.
+
+Eval setup writes exact stock here and cancels open reservations
+for that product.
+
+5.4 Checkout service (Spring Boot)
+Saga across Inventory and Payment.
+
+POST /api/checkout { reservation_id } + Idempotency-Key:
+  1. Look up Idempotency-Key. If seen, return the stored order.
+  2. Create order PENDING_PAYMENT (unique on idempotency key).
+  3. Ask Inventory to hold the reservation for this order.
+  4. Create a payment intent with the mock provider.
+  5. Return the order { id, status }.
+  6. Wait for webhook or timeout.
+
+On payment success webhook:
+  confirm reservation, set order CONFIRMED, write outbox.
+
+On payment failure or timeout:
+  release reservation, set order FAILED / CANCELLED, write outbox.
+
+On late success after the order already failed:
+  do not confirm stock; refund / mark payment-refunded.
+
+Idempotent everywhere:
+  - same Idempotency-Key returns the same order
+  - duplicate webhook does not confirm twice or charge twice
+  - confirm/release on Inventory are compare-and-set
+
+GET /api/orders/{id} returns status. CONFIRMED once paid.
+
+5.5 Payment mock (Spring Boot)
+Not a real PSP. Required by M3.
+- Creates a payment for an order
+- After a delay, POSTs /api/payments/webhook
+- Signs with X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256>
+  HMAC input is:  t + "." + raw body
+  Secret on the deployment: whsec_aiopen_r2_test
+- Sometimes fails, drops, duplicates, or retries the webhook
+- Checkout must verify signature, timestamp skew, and raw body
+
+5.6 Notification worker (Spring Boot)  — IN SCOPE
+The user asked for a notification worker. It is a separate consumer,
+not on the checkout hot path.
+
+Purpose:
+  Tell the shopper what happened without slowing reserve/checkout.
+  Festival traffic produces a burst of "reserved", "confirmed",
+  "failed", "released", and "sold out" messages. Those sends must
+  be async, retried, and idempotent.
+
+Consumes:
+  checkout.orders.v1
+    order.placed
+    order.confirmed
+    order.failed
+    order.payment-refunded
+  inventory.events.v1   (optional, for reservation expiry)
+    inventory.reservation-released  when reason is TTL
+
+Does:
+  - Insert a notification row keyed by event_id (unique)
+  - "Send" via log, email stub, or push stub
+  - Retry transient failures
+  - After N failures, park the event on a dead-letter topic
+  - Never call Inventory to change stock
+  - Never block Checkout
+
+Idempotency:
+  At-least-once delivery is expected. The unique event_id (or
+  order_id + template) means a redelivery does not send twice.
+
+Database:
+  Yes. The worker needs Postgres (notify schema) for the delivery
+  log and processed-event table. Redis is optional for rate-limiting
+  outbound sends.
+
+Why it matters for this brief:
+  - Completes the event-driven design (consumers besides catalog)
+  - Gives the chaos test a safe consumer to kill (G1)
+  - Gives the DLQ + replay tool a real workload (G2)
+  - Failure of notifications must not fail checkout or oversell
+
+5.7 JavaScript frontend
+Thin client:
+  - list products for a store
+  - show waiting-room position when gated
+  - reserve, then checkout with an Idempotency-Key
+  - poll GET /api/orders/{id} until CONFIRMED or FAILED
+  - display correlation id on errors for support
+
+The frontend is not the source of truth for stock.
+
+5.8 AI ops (M7)
+Structured logs with correlation IDs across services, RED metrics,
+a dashboard, and a copilot or MCP server that can answer:
+  "why did checkout errors spike at 20:03?"
+from those logs and metrics. The copilot reads observability data.
+It does not sit on the reserve path.
+
+
+6. PUBLIC CONTRACTS
+-------------------
+Auth: client routes use Authorization: Bearer <token>.
+Eval setup returns the tokens. Service-to-service calls use an
+internal token. Document every route in OpenAPI.
+
+6.1 GET /api/stores/{storeId}/products
+Read model. Cached. Must work if Inventory is slow.
+Response: products for that store with price and available stock
+(available may lag by seconds; it must never be the write path).
+
+6.2 POST /api/cart/reserve
+Body: { "store_id", "product_id", "qty" }
+Success: { "reservation_id" }   (expires_at is useful to include)
+409 when sold out
+429 with Retry-After when load is shed or the waiting room has
+not admitted the caller
+401 without a valid token
+
+6.3 POST /api/checkout
+Header: Idempotency-Key (required)
+Body: { "reservation_id" }
+Returns the order with id and status.
+Retry with the same key returns the same order.
+A second key for the same reservation must not create a second
+paid order.
+
+6.4 POST /api/payments/webhook
+Header X-Signature: t=<unix seconds>,v1=<hex>
+v1 = HMAC-SHA256(secret, t + "." + raw_body)
+secret = whsec_aiopen_r2_test
+Reject bad signatures. Accept duplicates without double confirm.
+
+6.5 GET /api/orders/{id}
+Returns status. CONFIRMED once paid.
+
+6.6 POST /api/eval/setup   TEST HOOK — keep exact
+Enabled only when an env flag is on (EVAL_ENABLED=true).
+Body: { "store_id", "product_id", "stock", "users" }
+Seeds that stock and returns { "users": [ { "id", "token" } ] }.
+Must reset the product to exactly that stock and clear open holds
+for that product so the automated hammer test is deterministic.
+
+
+7. EVENT SCHEMAS (to document fully in OpenAPI / JSON Schema)
+-------------------------------------------------------------
+Every event uses one envelope:
+
+  {
+    "eventId": "uuid",
+    "eventType": "inventory.reservation-created",
+    "schemaVersion": 1,
+    "occurredAt": "ISO-8601",
+    "correlationId": "uuid",
+    "causationId": "uuid",
+    "aggregateType": "stock_item | reservation | order | payment",
+    "aggregateId": "string",
+    "aggregateVersion": 12,
+    "partitionKey": "storeId:productId or orderId",
+    "payload": { }
+  }
+
+Consumers store processed eventId. If aggregateVersion is <= the
+version already applied, skip. That makes redelivery and replay safe.
+
+Topic: inventory.events.v1
+Key: storeId:productId
+  inventory.stock-adjusted
+    payload: storeId, productId, available, reserved, onHand,
+             version, reason (SEEDED | RESTOCK | CORRECTION)
+  inventory.reservation-created
+    payload: reservationId, storeId, productId, userId, qty,
+             available, reserved, expiresAt, version
+  inventory.reservation-held
+    payload: reservationId, orderId, storeId, productId, qty, version
+  inventory.reservation-confirmed
+    payload: reservationId, orderId, storeId, productId, qty,
+             available, reserved, version
+  inventory.reservation-released
+    payload: reservationId, orderId?, storeId, productId, qty,
+             available, reserved, reason
+             (TTL_EXPIRED | PAYMENT_FAILED | PAYMENT_TIMEOUT |
+              CHECKOUT_FAILED | USER_CANCELLED), version
+
+Topic: checkout.orders.v1
+Key: orderId   (Inventory can also key confirm/release work by
+                storeId:productId if it consumes a command topic)
+  order.placed
+    payload: orderId, userId, reservationId, storeId, productId,
+             qty, amount, status=PENDING_PAYMENT
+  order.confirmed
+    payload: orderId, reservationId, paymentId, status=CONFIRMED
+  order.failed
+    payload: orderId, reservationId, reason, status=FAILED
+  order.payment-refunded
+    payload: orderId, paymentId, reason=LATE_SUCCESS_AFTER_FAILURE
+
+Topic: payment.events.v1  (optional; webhook may stay HTTP)
+  payment.succeeded / payment.failed / payment.webhook-rejected
+
+Topic: notify.events.v1 or reuse order events
+  notification.requested / notification.sent / notification.failed
+
+Outbox rule (M4):
+  Write business row + outbox row in ONE Postgres transaction.
+  A relay publishes unpublished outbox rows to Kafka.
+  Mark published only after broker ack.
+  Delivery is at-least-once. Consumers are idempotent.
+  No "write DB then publish" dual write.
+
+Ordering:
+  Per product, events stay ordered because the partition key is
+  storeId:productId. Catalog applies them in version order.
+
+Replay:
+  Catalog and notification worker can rebuild from the earliest
+  offset. Processed-event tables keep replay from double-applying.
+
+
+8. CONSISTENCY MODEL
+--------------------
+Inventory writes: strong consistency per (store, product).
+  The last unit is decided by Postgres, not by the cache.
+
+Catalog reads: eventual consistency, seconds of lag allowed.
+  Stale "in stock" on the catalog can cause a later 409. It must
+  never cause an oversell.
+
+Checkout: saga with compensations. Order status is strongly
+  stored in Checkout Postgres. Cross-service completion is
+  eventual, driven by webhook + events + timeouts.
+
+Notifications: eventual, best-effort delivery, exactly-once
+  user-visible send via idempotency key.
+
+Cache: Redis is a performance copy. Invalidation happens when
+  catalog consumes the inventory event. A missed invalidation
+  can show stale stock; reserve still hits Inventory.
+
+
+9. SPIKE PROTECTION (M5)
+------------------------
+Last year checkout died at 3,000 RPS. The catalog and reserve
+paths must degrade instead of collapsing.
+
+- Rate limit per token and IP at the gateway
+- Waiting room for the 20 flash products: admit at a rate
+  Inventory can sustain; others get 429 + Retry-After
+- Bulkheads / timeouts on Inventory calls from the gateway
+- Catalog served from Redis + catalog DB if Inventory is slow
+- Sold-out short-circuit: if available is known 0, return 409
+  without taking the hot row lock (hint only; Postgres still
+  decides)
+- Backpressure: if outbox lag or DB pool is exhausted, shed
+  reserve/checkout with 429 rather than queue without bound
+- Cache stampede control: single-flight or lock around reload
+
+Eval contract: POST /api/cart/reserve returns 429 with
+Retry-After when load is shed.
+
+
+10. ZERO OVERSELL RULES (M2)
+----------------------------
+The automated test will hammer one product at one store.
+
+Must hold:
+- available never goes negative (DB CHECK)
+- two concurrent reserves cannot both take the last unit
+- confirm does not decrement available a second time
+- release after confirm is a no-op
+- TTL release and checkout release cannot both add stock back
+- eval seed sets an exact available count
+
+Oversell count in the load test must be 0:
+  confirmed units + still-held unexpired units <= seeded stock
+  and confirmed units <= seeded stock
+
+
+11. SAGA FAILURE CASES (M3)
+---------------------------
+- Reserve succeeded, checkout never called: TTL releases stock
+- Checkout started, payment never returns: timeout, release, FAIL
+- Webhook says failed: release, FAIL
+- Webhook delayed then succeeded: confirm if order still pending
+- Webhook succeeded after timeout: refund, do not confirm
+- Duplicate webhook: ignore
+- Duplicate checkout key: return original order
+- Inventory confirm fails after pay: retry confirm; if reservation
+  already released, refund and alert — do not invent stock
+- Checkout crash after hold: hold lease + sweeper recover
+
+
+12. OBSERVABILITY (M7)
+----------------------
+- JSON logs, correlationId on every request and every event
+- Same id from gateway → checkout → inventory → webhook → notify
+- RED metrics: rate, errors, duration per route and per consumer
+- Dashboard: reserve 409/429, checkout latency, payment webhook
+  failures, outbox lag, consumer lag, oversell gauge (must be 0)
+- AI ops copilot / MCP reads logs + metrics and answers time-boxed
+  questions such as a 20:03 checkout error spike
+
+
+13. LOAD TEST (M6)
+------------------
+k6 (JavaScript), Locust, or Gatling, run against the deployment.
+Report: requests per second, p95, error rate, oversell count = 0.
+The reviewers re-run a smaller version, so the script and the
+eval hooks must stay exact.
+
+Suggested scenario:
+  1. POST /api/eval/setup with a small stock and many users
+  2. concurrent POST /api/cart/reserve
+  3. winners POST /api/checkout with unique Idempotency-Keys
+  4. wait for webhooks
+  5. count CONFIRMED orders vs seeded stock
+
+
+14. GOOD TO HAVE AND BONUS
+--------------------------
+G1 Chaos: kill the notification or catalog consumer mid-flow;
+   show lag, restart, catch-up, no double apply.
+G2 Dead-letter topic + a small replay tool.
+Bonus:
+  - fulfil from the nearest store that has stock
+  - restock suggestions from sales velocity
+  - Kubernetes or Helm manifests
+
+
+15. EVALUATION MAP
+------------------
+Architecture and contracts     10   OpenAPI + event schemas + auth
+Inventory correctness          20   zero oversell under concurrency
+Saga and idempotency           15   compensation, no double charge
+Outbox and consumers           15   no dual writes, replayable
+Spike protection and caching   10   limits, waiting room, degrade
+Load test evidence             10   reproducible numbers
+Observability and AI ops       10   correlated logs, useful answers
+Engineering                    10   docs, tests, deployment
+Bonus                          +30  working live extras
+
+Walkthrough questions to prepare:
+- consistency model (section 8)
+- hardest race: last unit vs TTL expiry vs late payment webhook
+- why this broker: Kafka/Redpanda gives per-key order and replay
+- what breaks first at 10x: the single hot stock row and the
+  gateway admission path, then DB pool, then consumer lag
+
+
+16. NOTIFICATION WORKER — DATABASE AND FLOW
+-------------------------------------------
+Does the notification worker need a DB? Yes.
+
+notify.notifications
+  id, event_id UNIQUE, user_id, order_id, channel, template,
+  status (PENDING|SENT|FAILED|DEAD), attempts, last_error,
+  created_at, sent_at
+
+notify.processed_events
+  event_id PRIMARY KEY, processed_at
+
+Flow:
+  Kafka message
+    -> skip if event_id already processed
+    -> insert notification PENDING
+    -> send stub
+    -> mark SENT and processed
+    -> on failure increment attempts
+    -> after max attempts publish to notify.dlq.v1
+
+The worker is allowed to be down during the spike. Orders still
+confirm. When it recovers, it catches up from Kafka.
+
+
+17. WHAT "DONE" LOOKS LIKE BEFORE CODE STARTS
+---------------------------------------------
+Agreed for this repo:
+- Spring Boot services + JavaScript frontend
+- PostgreSQL is required
+- Redis is required for cache, limits, waiting room
+- Kafka or Redpanda is required for events and replay
+- Notification worker is in scope and has its own schema
+- Public paths and eval hooks stay exactly as specified
+- No code until this context is accepted
+
+Next implementation order (do not start until asked):
+  1. Compose: Postgres, Redis, Redpanda
+  2. Inventory schema, reserve, eval setup, TTL
+  3. Outbox relay + inventory events
+  4. Catalog read model + cache
+  5. Checkout saga + payment mock + webhook verify
+  6. Gateway auth, rate limit, waiting room
+  7. Notification worker + DLQ
+  8. OpenAPI, event docs, logs, metrics, dashboard
+  9. k6 script and oversell assertion
+ 10. AI ops copilot / MCP
+ 11. Frontend
+ 12. Chaos, Helm, bonus features
+
+
+18. OPEN CHOICES (defaults if unspecified)
+------------------------------------------
+- Broker default: Redpanda (Kafka API, simpler local Docker)
+- Reservation TTL default: 300 seconds
+- Payment timeout default: 120 seconds
+- Hold lease default: 900 seconds
+- Java 21, Spring Boot 3.x
+- Frontend: JavaScript SPA (Vite)
+- Auth tokens: HMAC or JWT issued by eval setup / a tiny auth
+  module; document in OpenAPI
+- Internal service auth: shared internal token header
+
+End of context.

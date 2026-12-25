@@ -1,0 +1,13 @@
+com\blinkut\contracts\event\EventEnvelope.class
+com\blinkut\contracts\api\HoldReservationRequest.class
+com\blinkut\contracts\api\ErrorCode.class
+com\blinkut\contracts\event\EventTypes.class
+com\blinkut\contracts\api\ReleaseReservationRequest.class
+com\blinkut\contracts\api\EvalSetupResponse$EvalUser.class
+com\blinkut\contracts\api\ReserveRequest.class
+com\blinkut\contracts\api\ErrorResponse.class
+com\blinkut\contracts\api\ReservationView.class
+com\blinkut\contracts\api\EvalSetupRequest.class
+com\blinkut\contracts\event\ReleaseReasons.class
+com\blinkut\contracts\api\ReserveResponse.class
+com\blinkut\contracts\api\EvalSetupResponse.class
