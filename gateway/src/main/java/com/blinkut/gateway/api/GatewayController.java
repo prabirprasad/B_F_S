@@ -1,0 +1,253 @@
+package com.blinkut.gateway.api;
+
+import com.blinkut.contracts.api.ErrorCode;
+import com.blinkut.contracts.api.ErrorResponse;
+import com.blinkut.contracts.api.ReserveRequest;
+import com.blinkut.gateway.config.GatewayProperties;
+import com.blinkut.gateway.limit.Bulkheads;
+import com.blinkut.gateway.limit.OutboxBackpressure;
+import com.blinkut.gateway.limit.RateLimiter;
+import com.blinkut.gateway.limit.SoldOutHints;
+import com.blinkut.gateway.limit.WaitingRoom;
+import com.blinkut.gateway.proxy.BackendProxy;
+import com.blinkut.gateway.security.GatewayAuthFilter;
+import com.blinkut.platform.api.ApiException;
+import com.blinkut.platform.correlation.CorrelationIds;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.MDC;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.ResourceAccessException;
+
+@RestController
+@Tag(name = "Gateway")
+public class GatewayController {
+
+    private final GatewayProperties properties;
+    private final BackendProxy proxy;
+    private final RateLimiter rateLimiter;
+    private final WaitingRoom waitingRoom;
+    private final Bulkheads bulkheads;
+    private final SoldOutHints soldOutHints;
+    private final OutboxBackpressure backpressure;
+    private final ObjectMapper objectMapper;
+
+    public GatewayController(
+            GatewayProperties properties,
+            BackendProxy proxy,
+            RateLimiter rateLimiter,
+            WaitingRoom waitingRoom,
+            Bulkheads bulkheads,
+            SoldOutHints soldOutHints,
+            OutboxBackpressure backpressure,
+            ObjectMapper objectMapper
+    ) {
+        this.properties = properties;
+        this.proxy = proxy;
+        this.rateLimiter = rateLimiter;
+        this.waitingRoom = waitingRoom;
+        this.bulkheads = bulkheads;
+        this.soldOutHints = soldOutHints;
+        this.backpressure = backpressure;
+        this.objectMapper = objectMapper;
+    }
+
+    @GetMapping("/api/stores/{storeId}/products")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "List products for a store")
+    public ResponseEntity<byte[]> products(@PathVariable String storeId, HttpServletRequest request) {
+        ResponseEntity<byte[]> limited = guardClient(request, true);
+        if (limited != null) {
+            return limited;
+        }
+        if (!bulkheads.tryCatalog()) {
+            return tooManyRequests(properties.retryAfterSeconds());
+        }
+        try {
+            return proxy.forward(properties.catalogBaseUrl(), properties.catalogReadTimeoutMs(), request, null);
+        } catch (ResourceAccessException ex) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(errorBytes(ErrorCode.INTERNAL_ERROR, "Catalog unavailable"));
+        } finally {
+            bulkheads.releaseCatalog();
+        }
+    }
+
+    @PostMapping("/api/cart/reserve")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Reserve stock")
+    public ResponseEntity<byte[]> reserve(@RequestBody byte[] body, HttpServletRequest request) {
+        ResponseEntity<byte[]> limited = guardWrite(request);
+        if (limited != null) {
+            return limited;
+        }
+        ReserveRequest reserveRequest = parseReserve(body);
+        String userId = (String) request.getAttribute(GatewayAuthFilter.USER_ID_ATTRIBUTE);
+        if (soldOutHints.soldOut(reserveRequest.storeId(), reserveRequest.productId())) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(errorBytes(ErrorCode.SOLD_OUT, "Product is sold out"));
+        }
+        WaitingRoom.Admission admission = waitingRoom.admit(
+                reserveRequest.storeId(),
+                reserveRequest.productId(),
+                userId
+        );
+        if (!admission.admitted()) {
+            return tooManyRequests(admission.retryAfterSeconds());
+        }
+        if (!bulkheads.tryInventory()) {
+            return tooManyRequests(properties.retryAfterSeconds());
+        }
+        try {
+            return proxy.forward(properties.inventoryBaseUrl(), properties.inventoryReadTimeoutMs(), request, body);
+        } catch (ResourceAccessException ex) {
+            return tooManyRequests(properties.retryAfterSeconds());
+        } finally {
+            bulkheads.releaseInventory();
+        }
+    }
+
+    @PostMapping("/api/checkout")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Start checkout")
+    public ResponseEntity<byte[]> checkout(@RequestBody byte[] body, HttpServletRequest request) {
+        ResponseEntity<byte[]> limited = guardWrite(request);
+        if (limited != null) {
+            return limited;
+        }
+        if (!bulkheads.tryCheckout()) {
+            return tooManyRequests(properties.retryAfterSeconds());
+        }
+        try {
+            return proxy.forward(properties.checkoutBaseUrl(), properties.checkoutReadTimeoutMs(), request, body);
+        } catch (ResourceAccessException ex) {
+            return tooManyRequests(properties.retryAfterSeconds());
+        } finally {
+            bulkheads.releaseCheckout();
+        }
+    }
+
+    @GetMapping("/api/orders/{id}")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Read order status")
+    public ResponseEntity<byte[]> order(@PathVariable String id, HttpServletRequest request) {
+        ResponseEntity<byte[]> limited = guardClient(request, false);
+        if (limited != null) {
+            return limited;
+        }
+        if (!bulkheads.tryCheckout()) {
+            return tooManyRequests(properties.retryAfterSeconds());
+        }
+        try {
+            return proxy.forward(properties.checkoutBaseUrl(), properties.checkoutReadTimeoutMs(), request, null);
+        } catch (ResourceAccessException ex) {
+            return tooManyRequests(properties.retryAfterSeconds());
+        } finally {
+            bulkheads.releaseCheckout();
+        }
+    }
+
+    @PostMapping("/api/payments/webhook")
+    @Operation(summary = "Forward a signed payment webhook")
+    public ResponseEntity<byte[]> webhook(@RequestBody byte[] body, HttpServletRequest request) {
+        try {
+            return proxy.forward(properties.checkoutBaseUrl(), properties.checkoutReadTimeoutMs(), request, body);
+        } catch (ResourceAccessException ex) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(errorBytes(ErrorCode.INTERNAL_ERROR, "Checkout unavailable"));
+        }
+    }
+
+    @PostMapping("/api/eval/setup")
+    @Operation(summary = "Seed stock and issue shopper tokens")
+    public ResponseEntity<byte[]> evalSetup(@RequestBody byte[] body, HttpServletRequest request) {
+        if (!properties.evalEnabled()) {
+            throw ApiException.notFound("Not found");
+        }
+        if (!rateLimiter.allowIp(clientIp(request))) {
+            return tooManyRequests(properties.retryAfterSeconds());
+        }
+        try {
+            return proxy.forward(properties.inventoryBaseUrl(), properties.inventoryReadTimeoutMs(), request, body);
+        } catch (ResourceAccessException ex) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(errorBytes(ErrorCode.INTERNAL_ERROR, "Inventory unavailable"));
+        }
+    }
+
+    private ResponseEntity<byte[]> guardWrite(HttpServletRequest request) {
+        ResponseEntity<byte[]> limited = guardClient(request, false);
+        if (limited != null) {
+            return limited;
+        }
+        if (backpressure.shedding()) {
+            return tooManyRequests(properties.retryAfterSeconds());
+        }
+        return null;
+    }
+
+    private ResponseEntity<byte[]> guardClient(HttpServletRequest request, boolean catalog) {
+        String userId = (String) request.getAttribute(GatewayAuthFilter.USER_ID_ATTRIBUTE);
+        if (!rateLimiter.allowIp(clientIp(request)) || !rateLimiter.allowUser(userId, catalog)) {
+            return tooManyRequests(properties.retryAfterSeconds());
+        }
+        return null;
+    }
+
+    private ReserveRequest parseReserve(byte[] body) {
+        try {
+            ReserveRequest request = objectMapper.readValue(body, ReserveRequest.class);
+            if (request.storeId() == null || request.storeId().isBlank()
+                    || request.productId() == null || request.productId().isBlank()) {
+                throw ApiException.validation("store_id and product_id are required");
+            }
+            return request;
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw ApiException.validation("Request validation failed");
+        }
+    }
+
+    private ResponseEntity<byte[]> tooManyRequests(int retryAfterSeconds) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, Integer.toString(Math.max(retryAfterSeconds, 1)));
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return new ResponseEntity<>(
+                errorBytes(ErrorCode.RATE_LIMITED, "Load shed"),
+                headers,
+                HttpStatus.TOO_MANY_REQUESTS
+        );
+    }
+
+    private byte[] errorBytes(ErrorCode code, String message) {
+        try {
+            return objectMapper.writeValueAsBytes(new ErrorResponse(code, message, MDC.get(CorrelationIds.MDC_KEY)));
+        } catch (Exception ex) {
+            return ("{\"code\":\"" + code + "\",\"message\":\"" + message + "\"}").getBytes();
+        }
+    }
+
+    static String clientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();
+    }
+}

@@ -25,6 +25,7 @@
         <module>catalog-service</module>
         <module>checkout-service</module>
         <module>payment-mock</module>
+        <module>gateway</module>
     </modules>
 
     <properties>

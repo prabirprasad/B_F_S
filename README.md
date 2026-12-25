@@ -2,14 +2,14 @@
 
 Zero-oversell inventory for a festival spike across 500 dark stores.
 
-This repository is built in sections. Inventory reserve, the outbox relay, the catalog read model, and the checkout saga are in place.
+This repository is built in sections. Inventory reserve, the outbox relay, the catalog read model, the checkout saga, and the gateway are in place.
 
 The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 
 ## What is in the repo now
 
 - Docker Compose: PostgreSQL, Redis, Redpanda
-- Maven multi-module build: `contracts`, `platform`, `inventory-service`, `catalog-service`, `checkout-service`, `payment-mock`
+- Maven multi-module build: `contracts`, `platform`, `inventory-service`, `catalog-service`, `checkout-service`, `payment-mock`, `gateway`
 - PostgreSQL schema `inventory` with `available >= 0` and `available + reserved = on_hand`
 - `POST /api/eval/setup` (only when `EVAL_ENABLED=true`)
 - `POST /api/cart/reserve` with Bearer auth, `409` sold out
@@ -19,10 +19,11 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 - Catalog CQRS read model with Redis cache and `GET /api/stores/{storeId}/products`
 - Checkout saga: `POST /api/checkout`, `GET /api/orders/{id}`, signed `POST /api/payments/webhook`
 - Payment mock with delayed, signed, sometimes failing, dropped, or duplicated webhooks
-- OpenAPI for the inventory, catalog, checkout, and payment HTTP surfaces
+- Gateway on `:8084` with Bearer auth, Redis rate limits, waiting room, bulkheads, and `429` + `Retry-After`
+- OpenAPI for the inventory, catalog, checkout, payment, and gateway HTTP surfaces
 - Event envelope and inventory/order event schemas in [`docs/events.md`](docs/events.md)
 
-Later sections add gateway spike protection, notification worker, load test, observability, and the JavaScript storefront.
+Later sections add the notification worker, load test, observability, and the JavaScript storefront.
 
 ## Requirements
 
@@ -59,12 +60,13 @@ $env:EVAL_ENABLED = "true"
 .\mvnw.cmd -pl inventory-service -am spring-boot:run
 ```
 
-Start payment mock, checkout, and catalog in separate terminals:
+Start payment mock, checkout, catalog, and gateway in separate terminals:
 
 ```bash
 ./mvnw -pl payment-mock -am spring-boot:run
 ./mvnw -pl checkout-service -am spring-boot:run
 ./mvnw -pl catalog-service -am spring-boot:run
+EVAL_ENABLED=true ./mvnw -pl gateway -am spring-boot:run
 ```
 
 On Windows:
@@ -73,12 +75,14 @@ On Windows:
 .\mvnw.cmd -pl payment-mock -am spring-boot:run
 .\mvnw.cmd -pl checkout-service -am spring-boot:run
 .\mvnw.cmd -pl catalog-service -am spring-boot:run
+$env:EVAL_ENABLED = "true"
+.\mvnw.cmd -pl gateway -am spring-boot:run
 ```
 
-Inventory listens on `http://localhost:8080`. Checkout listens on `http://localhost:8081`. Catalog listens on `http://localhost:8082`. Payment mock listens on `http://localhost:8083`.
+Public traffic goes to the gateway at `http://localhost:8084`. Inventory listens on `http://localhost:8080`. Checkout listens on `http://localhost:8081`. Catalog listens on `http://localhost:8082`. Payment mock listens on `http://localhost:8083`.
 
-- Swagger UI: `http://localhost:8080/swagger-ui.html`
-- Health: `http://localhost:8080/actuator/health`
+- Swagger UI: `http://localhost:8084/swagger-ui.html`
+- Health: `http://localhost:8084/actuator/health`
 
 `EVAL_ENABLED` defaults to `false`. Set `EVAL_ENABLED=true` locally and on the eval deployment so `POST /api/eval/setup` is registered.
 
@@ -86,7 +90,7 @@ Inventory listens on `http://localhost:8080`. Checkout listens on `http://localh
 
 ### `GET /api/stores/{storeId}/products`
 
-Served by catalog on port `8082`. Header: `Authorization: Bearer <token>`
+Served by the gateway on port `8084`. Header: `Authorization: Bearer <token>`
 
 Returns the cached read model. `available` may lag inventory by seconds. This path never writes stock.
 
@@ -107,7 +111,7 @@ Returns the cached read model. `available` may lag inventory by seconds. This pa
 
 ### `POST /api/eval/setup`
 
-Enabled only when `EVAL_ENABLED=true`. Otherwise the route returns `404`.
+Served by the gateway on port `8084`. Enabled only when `EVAL_ENABLED=true`. Otherwise the route returns `404`.
 
 ```json
 {
@@ -130,7 +134,7 @@ Resets that product to exactly `stock` available, releases open reservations, an
 
 ### `POST /api/cart/reserve`
 
-Header: `Authorization: Bearer <token>`
+Served by the gateway on port `8084`. Header: `Authorization: Bearer <token>`
 
 ```json
 {
@@ -142,6 +146,7 @@ Header: `Authorization: Bearer <token>`
 
 - `201` `{ "reservation_id": "…", "expires_at": "…" }`
 - `409` sold out
+- `429` with `Retry-After` when the waiting room or rate limit sheds the caller
 - `401` missing or invalid token
 - `404` unknown store/product
 
@@ -149,7 +154,7 @@ Header: `Authorization: Bearer <token>`
 
 ### `POST /api/checkout`
 
-Served by checkout on port `8081`. Headers: `Authorization: Bearer <token>`, `Idempotency-Key`.
+Served by the gateway on port `8084`. Headers: `Authorization: Bearer <token>`, `Idempotency-Key`.
 
 ```json
 { "reservation_id": "…" }
@@ -159,11 +164,11 @@ Returns `{ "id": "…", "status": "PENDING_PAYMENT", "reservation_id": "…" }`.
 
 ### `GET /api/orders/{id}`
 
-Returns the order. Status is `CONFIRMED` once the signed payment webhook succeeds.
+Served by the gateway on port `8084`. Returns the order. Status is `CONFIRMED` once the signed payment webhook succeeds.
 
 ### `POST /api/payments/webhook`
 
-Header `X-Signature: t=<unix seconds>,v1=<hex>`. `v1` is HMAC-SHA256 of `t + "." + raw body` with secret `whsec_aiopen_r2_test`. Bad signatures return `401`. Duplicate webhooks are ignored.
+Served by the gateway on port `8084`. Header `X-Signature: t=<unix seconds>,v1=<hex>`. `v1` is HMAC-SHA256 of `t + "." + raw body` with secret `whsec_aiopen_r2_test`. Bad signatures return `401`. Duplicate webhooks are ignored.
 
 ## Consistency
 
@@ -202,8 +207,11 @@ See [`.env.example`](.env.example). Important flags:
 | `RESERVATION_HOLD_SECONDS` | Checkout hold lease, default `900` |
 | `KAFKA_BOOTSTRAP_SERVERS` | Redpanda/Kafka bootstrap, default `localhost:9092` |
 | `OUTBOX_RELAY_ENABLED` | Publishes unpublished outbox rows, default `true` |
+| `GATEWAY_PORT` | Public gateway HTTP port, default `8084` |
 | `CATALOG_PORT` | Catalog HTTP port, default `8082` |
 | `CHECKOUT_PORT` | Checkout HTTP port, default `8081` |
+| `WAITING_ROOM_ADMIT_PER_SECOND` | Flash-product admissions per second, default `500` |
+| `USER_RATE_LIMIT_PER_SECOND` | Per-user write limit, default `30` |
 | `PAYMENT_PORT` | Payment mock HTTP port, default `8083` |
 | `PAYMENT_WEBHOOK_SECRET` | HMAC secret for payment webhooks |
 | `PAYMENT_TIMEOUT_SECONDS` | Pending payment timeout, default `120` |

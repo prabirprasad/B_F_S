@@ -7,5 +7,6 @@ public enum ErrorCode {
     SOLD_OUT,
     RESERVATION_UNAVAILABLE,
     CONFLICT,
+    RATE_LIMITED,
     INTERNAL_ERROR
 }

@@ -1,0 +1,64 @@
+server:
+  port: ${GATEWAY_PORT:8084}
+
+spring:
+  application:
+    name: gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 200ms
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    redis:
+      enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+blinkut:
+  gateway:
+    eval-enabled: ${EVAL_ENABLED:false}
+    token-secret: ${TOKEN_SECRET:dev-token-secret-change-me-please-32b}
+    token-ttl-seconds: ${TOKEN_TTL_SECONDS:3600}
+    internal-token: ${INTERNAL_TOKEN:dev-internal-token}
+    inventory-base-url: ${INVENTORY_BASE_URL:http://localhost:8080}
+    checkout-base-url: ${CHECKOUT_BASE_URL:http://localhost:8081}
+    catalog-base-url: ${CATALOG_BASE_URL:http://localhost:8082}
+    connect-timeout-ms: 200
+    catalog-read-timeout-ms: 1000
+    inventory-read-timeout-ms: 2000
+    checkout-read-timeout-ms: 3000
+    user-rate-limit-per-second: ${USER_RATE_LIMIT_PER_SECOND:30}
+    ip-rate-limit-per-second: ${IP_RATE_LIMIT_PER_SECOND:200}
+    catalog-user-rate-limit-per-second: ${CATALOG_USER_RATE_LIMIT_PER_SECOND:60}
+    waiting-room-enabled: ${WAITING_ROOM_ENABLED:true}
+    waiting-room-admit-per-second: ${WAITING_ROOM_ADMIT_PER_SECOND:500}
+    flash-product-ids: ${FLASH_PRODUCT_IDS:}
+    inventory-bulkhead: ${INVENTORY_BULKHEAD:64}
+    checkout-bulkhead: ${CHECKOUT_BULKHEAD:64}
+    catalog-bulkhead: ${CATALOG_BULKHEAD:128}
+    outbox-lag-threshold: ${OUTBOX_LAG_THRESHOLD:5000}
+    outbox-poll-ms: 1000
+    retry-after-seconds: 1
+
+logging:
+  level:
+    root: INFO
+    com.blinkut: INFO

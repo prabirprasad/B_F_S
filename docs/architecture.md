@@ -16,6 +16,10 @@ A database is required. Reservations, TTL recovery, orders, idempotency keys, an
 
 ```
 Client
+  -> gateway :8084
+       -> catalog-service :8082
+       -> inventory-service :8080
+       -> checkout-service :8081
   -> inventory-service :8080
        -> PostgreSQL schema inventory
        -> outbox relay
@@ -32,14 +36,14 @@ Client
             -> Redpanda topic checkout.orders.v1
 ```
 
-Public paths served now:
+Public paths are served by the gateway on `:8084` and forwarded to the owning service:
 
-- `GET /api/stores/{storeId}/products` on catalog `:8082`
-- `POST /api/eval/setup` on inventory `:8080`
-- `POST /api/cart/reserve` on inventory `:8080`
-- `POST /api/checkout` on checkout `:8081`
-- `GET /api/orders/{id}` on checkout `:8081`
-- `POST /api/payments/webhook` on checkout `:8081`
+- `GET /api/stores/{storeId}/products` -> catalog `:8082`
+- `POST /api/eval/setup` -> inventory `:8080`
+- `POST /api/cart/reserve` -> inventory `:8080`
+- `POST /api/checkout` -> checkout `:8081`
+- `GET /api/orders/{id}` -> checkout `:8081`
+- `POST /api/payments/webhook` -> checkout `:8081`
 
 Internal paths:
 
@@ -58,7 +62,12 @@ Internal paths:
 - Catalog projects inventory events into `catalog.store_products`. It never decrements stock.
 - Checkout owns orders and asks inventory to hold, confirm, or release. It never decrements stock itself.
 - Payment mock owns payment intents and webhook delivery.
-- Redis is a catalog cache. A stale cache can show old stock; reserve still hits Inventory.
+- Gateway owns admission control. It does not own stock.
+- Redis is a catalog cache plus gateway rate limits and waiting room. A stale cache can show old stock; reserve still hits Inventory.
+
+## Gateway spike protection
+
+The gateway validates Bearer tokens, rate-limits per user and IP, and puts flash-product reserves in a Redis waiting room. Callers who are not admitted get `429` and `Retry-After`. Inventory and checkout calls use bulkheads and timeouts. If those backends stall, reserve and checkout shed with `429` while catalog reads still go to the catalog service. A cached `available=0` hint can return `409` without taking the inventory row lock. Outbox lag above the configured threshold also sheds writes.
 
 ## Catalog reads
 
