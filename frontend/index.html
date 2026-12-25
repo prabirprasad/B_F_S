@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Blinkut Flash Sale</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div>
+        <p class="eyebrow">Festival night · 500 dark stores</p>
+        <h1>Blinkut Flash Sale</h1>
+      </div>
+      <p class="hint">Catalog stock can lag. Reserve is the only write path.</p>
+    </header>
+
+    <main>
+      <section class="panel">
+        <h2>Shopper</h2>
+        <div class="row">
+          <label>
+            Store
+            <input id="storeId" value="store-1" />
+          </label>
+          <label class="grow">
+            Bearer token
+            <input id="token" placeholder="Paste a token from eval setup" />
+          </label>
+          <button id="loadProducts" type="button">Load products</button>
+        </div>
+        <details>
+          <summary>Local eval setup</summary>
+          <div class="row">
+            <label>Product <input id="evalProduct" value="sku-hot-1" /></label>
+            <label>Stock <input id="evalStock" type="number" min="0" value="10" /></label>
+            <label>Users <input id="evalUsers" type="number" min="1" value="5" /></label>
+            <button id="evalSetup" type="button">Seed and issue tokens</button>
+          </div>
+          <div id="userPick" class="user-pick"></div>
+        </details>
+      </section>
+
+      <section id="waiting" class="banner hidden" aria-live="polite"></section>
+      <section id="error" class="banner error hidden" aria-live="assertive"></section>
+      <section id="order" class="banner hidden" aria-live="polite"></section>
+
+      <section class="panel">
+        <h2>Products</h2>
+        <p id="catalogMeta" class="muted">Load a store to see the cached catalog.</p>
+        <div id="products" class="grid"></div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

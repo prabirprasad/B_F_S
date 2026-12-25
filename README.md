@@ -2,7 +2,7 @@
 
 Zero-oversell inventory for a festival spike across 500 dark stores.
 
-This repository is built in sections. Inventory reserve, the outbox relay, the catalog read model, the checkout saga, the gateway, the notification worker, observability, the k6 load test, and the AI ops copilot are in place.
+This repository is built in sections. Inventory reserve, the outbox relay, the catalog read model, the checkout saga, the gateway, the notification worker, observability, the k6 load test, the AI ops copilot, and the JavaScript storefront are in place.
 
 The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 
@@ -26,14 +26,16 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 - Event envelope and inventory/order event schemas in [`docs/events.md`](docs/events.md)
 - k6 load test with an oversell assertion in [`docs/loadtest.md`](docs/loadtest.md)
 - AI ops copilot and MCP server in [`docs/ai-ops.md`](docs/ai-ops.md)
+- JavaScript storefront in [`docs/frontend.md`](docs/frontend.md)
 
-Later sections add the JavaScript storefront. Observability is in [`docs/observability.md`](docs/observability.md). Grafana is `http://localhost:3000`.
+Observability is in [`docs/observability.md`](docs/observability.md). Grafana is `http://localhost:3000`. The storefront is `http://localhost:5173`.
 
 ## Requirements
 
 - Java 21
 - Docker Compose
 - k6, for the load test
+- Node.js 20+, for the storefront
 - Windows, macOS, or Linux
 
 Maven does not need to be installed globally. Use the wrapper.
@@ -88,12 +90,21 @@ $env:EVAL_ENABLED = "true"
 .\mvnw.cmd -pl ai-ops -am spring-boot:run
 ```
 
+Start the storefront:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
 Public traffic goes to the gateway at `http://localhost:8084`. Inventory listens on `http://localhost:8080`. Checkout listens on `http://localhost:8081`. Catalog listens on `http://localhost:8082`. Payment mock listens on `http://localhost:8083`. The notification worker listens on `http://localhost:8085`. The AI ops copilot listens on `http://localhost:8086`.
 
 - Swagger UI: `http://localhost:8084/swagger-ui.html`
 - Health: `http://localhost:8084/actuator/health`
 - Prometheus: `http://localhost:9090`
 - Grafana: `http://localhost:3000`
+- Storefront: `http://localhost:5173`
 
 `EVAL_ENABLED` defaults to `false`. Set `EVAL_ENABLED=true` locally and on the eval deployment so `POST /api/eval/setup` is registered.
 

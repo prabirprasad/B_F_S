@@ -117,7 +117,7 @@ public class GatewayController {
         );
         if (!admission.admitted()) {
             metrics.reserveShed();
-            return tooManyRequests(admission.retryAfterSeconds());
+            return waitingRoom(admission);
         }
         if (!bulkheads.tryInventory()) {
             metrics.reserveShed();
@@ -272,6 +272,23 @@ public class GatewayController {
                 headers,
                 HttpStatus.TOO_MANY_REQUESTS
         );
+    }
+
+    private ResponseEntity<byte[]> waitingRoom(WaitingRoom.Admission admission) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, Integer.toString(Math.max(admission.retryAfterSeconds(), 1)));
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        try {
+            byte[] body = objectMapper.writeValueAsBytes(new ErrorResponse(
+                    ErrorCode.RATE_LIMITED,
+                    "Waiting room",
+                    MDC.get(CorrelationIds.MDC_KEY),
+                    (int) admission.position()
+            ));
+            return new ResponseEntity<>(body, headers, HttpStatus.TOO_MANY_REQUESTS);
+        } catch (Exception ex) {
+            return tooManyRequests(admission.retryAfterSeconds());
+        }
     }
 
     private byte[] errorBytes(ErrorCode code, String message) {

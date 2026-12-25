@@ -128,3 +128,7 @@ k6 seeds stock through `POST /api/eval/setup`, hammers reserve and checkout, wai
 ## AI ops
 
 `ai-ops` on `:8086` reads JSON logs and Prometheus and answers time-boxed questions such as a 20:03 checkout error spike. MCP tools are `explain_incident`, `query_logs`, and `query_metrics`. It does not sit on the reserve path. Details are in [`ai-ops.md`](ai-ops.md).
+
+## Storefront
+
+The Vite client lists catalog products, waits in the gateway waiting room, reserves, checks out with an `Idempotency-Key`, and polls order status. It shows the correlation id on errors. Catalog stock is never the write path. Details are in [`frontend.md`](frontend.md).

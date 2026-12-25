@@ -7,7 +7,7 @@ Each backend also publishes its own OpenAPI on its port under `/v3/api-docs`.
 | Method | Path | Auth | Owner |
 | --- | --- | --- | --- |
 | `GET` | `/api/stores/{storeId}/products` | Bearer | catalog |
-| `POST` | `/api/cart/reserve` | Bearer | inventory |
+| `POST` | `/api/cart/reserve` | Bearer | inventory. Waiting-room `429` includes `position`. |
 | `POST` | `/api/checkout` | Bearer + `Idempotency-Key` | checkout |
 | `GET` | `/api/orders/{id}` | Bearer | checkout |
 | `POST` | `/api/payments/webhook` | `X-Signature` | checkout |

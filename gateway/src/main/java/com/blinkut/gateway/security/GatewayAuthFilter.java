@@ -40,6 +40,9 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
         if (!path.startsWith("/api/")) {
             return true;
         }
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+            return true;
+        }
         if ("POST".equalsIgnoreCase(request.getMethod()) && "/api/payments/webhook".equals(path)) {
             return true;
         }

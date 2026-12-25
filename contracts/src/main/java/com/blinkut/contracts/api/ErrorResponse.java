@@ -6,6 +6,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 public record ErrorResponse(
         ErrorCode code,
         String message,
-        String correlationId
+        String correlationId,
+        Integer position
 ) {
+    public ErrorResponse(ErrorCode code, String message, String correlationId) {
+        this(code, message, correlationId, null);
+    }
 }
