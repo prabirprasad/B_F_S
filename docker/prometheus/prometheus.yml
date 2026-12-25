@@ -12,5 +12,6 @@ scrape_configs:
           - host.docker.internal:8083
           - host.docker.internal:8084
           - host.docker.internal:8085
+          - host.docker.internal:8086
         labels:
           stack: blinkut

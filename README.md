@@ -2,14 +2,14 @@
 
 Zero-oversell inventory for a festival spike across 500 dark stores.
 
-This repository is built in sections. Inventory reserve, the outbox relay, the catalog read model, the checkout saga, the gateway, the notification worker, observability, and the k6 load test are in place.
+This repository is built in sections. Inventory reserve, the outbox relay, the catalog read model, the checkout saga, the gateway, the notification worker, observability, the k6 load test, and the AI ops copilot are in place.
 
 The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 
 ## What is in the repo now
 
 - Docker Compose: PostgreSQL, Redis, Redpanda, Prometheus, Grafana
-- Maven multi-module build: `contracts`, `platform`, `inventory-service`, `catalog-service`, `checkout-service`, `payment-mock`, `gateway`, `notification-worker`
+- Maven multi-module build: `contracts`, `platform`, `inventory-service`, `catalog-service`, `checkout-service`, `payment-mock`, `gateway`, `notification-worker`, `ai-ops`
 - PostgreSQL schema `inventory` with `available >= 0` and `available + reserved = on_hand`
 - `POST /api/eval/setup` (only when `EVAL_ENABLED=true`)
 - `POST /api/cart/reserve` with Bearer auth, `409` sold out
@@ -25,6 +25,7 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 - Prometheus metrics, JSON access logs, and a Grafana dashboard
 - Event envelope and inventory/order event schemas in [`docs/events.md`](docs/events.md)
 - k6 load test with an oversell assertion in [`docs/loadtest.md`](docs/loadtest.md)
+- AI ops copilot and MCP server in [`docs/ai-ops.md`](docs/ai-ops.md)
 
 Later sections add the JavaScript storefront. Observability is in [`docs/observability.md`](docs/observability.md). Grafana is `http://localhost:3000`.
 
@@ -72,6 +73,7 @@ Start payment mock, checkout, catalog, gateway, and the notification worker in s
 ./mvnw -pl catalog-service -am spring-boot:run
 EVAL_ENABLED=true ./mvnw -pl gateway -am spring-boot:run
 ./mvnw -pl notification-worker -am spring-boot:run
+./mvnw -pl ai-ops -am spring-boot:run
 ```
 
 On Windows:
@@ -83,9 +85,10 @@ On Windows:
 $env:EVAL_ENABLED = "true"
 .\mvnw.cmd -pl gateway -am spring-boot:run
 .\mvnw.cmd -pl notification-worker -am spring-boot:run
+.\mvnw.cmd -pl ai-ops -am spring-boot:run
 ```
 
-Public traffic goes to the gateway at `http://localhost:8084`. Inventory listens on `http://localhost:8080`. Checkout listens on `http://localhost:8081`. Catalog listens on `http://localhost:8082`. Payment mock listens on `http://localhost:8083`. The notification worker listens on `http://localhost:8085`.
+Public traffic goes to the gateway at `http://localhost:8084`. Inventory listens on `http://localhost:8080`. Checkout listens on `http://localhost:8081`. Catalog listens on `http://localhost:8082`. Payment mock listens on `http://localhost:8083`. The notification worker listens on `http://localhost:8085`. The AI ops copilot listens on `http://localhost:8086`.
 
 - Swagger UI: `http://localhost:8084/swagger-ui.html`
 - Health: `http://localhost:8084/actuator/health`
@@ -234,6 +237,8 @@ See [`.env.example`](.env.example). Important flags:
 | `REDIS_HOST` | Redis host for the catalog cache, default `localhost` |
 | `PROMETHEUS_PORT` | Prometheus UI, default `9090` |
 | `GRAFANA_PORT` | Grafana UI, default `3000` |
+| `AI_OPS_PORT` | AI ops copilot, default `8086` |
+| `LOG_DIR` | JSON log directory for the copilot, default `logs` |
 
 ## Manual git
 

@@ -13,6 +13,15 @@ Each backend also publishes its own OpenAPI on its port under `/v3/api-docs`.
 | `POST` | `/api/payments/webhook` | `X-Signature` | checkout |
 | `POST` | `/api/eval/setup` | none, only if `EVAL_ENABLED=true` | inventory |
 
+The AI ops copilot is not a public shopper route. It listens on `:8086`:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/ops/ask` | Answer a time-boxed question from logs and metrics |
+| `GET` | `/api/ops/logs` | Query JSON logs |
+| `GET` | `/api/ops/metrics` | Run a Prometheus query |
+| `POST` | `/mcp` | MCP JSON-RPC tools |
+
 Internal routes use `X-Internal-Token`:
 
 - inventory hold, confirm, release, outbox replay

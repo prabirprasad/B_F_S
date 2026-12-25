@@ -33,3 +33,5 @@ Each service exposes Prometheus at `/actuator/prometheus`.
 ## Dashboard
 
 `docker compose up -d` starts Prometheus on `:9090` and Grafana on `:3000`. Grafana loads the Blinkut dashboard from `docker/grafana/dashboards/blinkut.json`. Prometheus scrapes the local services through `host.docker.internal`.
+
+The AI ops copilot reads those metrics plus `logs/*.log`. See [`ai-ops.md`](ai-ops.md).

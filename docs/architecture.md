@@ -124,3 +124,7 @@ JSON logs carry `correlationId` from the gateway through checkout, inventory, th
 ## Load test
 
 k6 seeds stock through `POST /api/eval/setup`, hammers reserve and checkout, waits for payment webhooks, and asserts confirmed units stay within seeded stock and `blinkut_oversell` stays `0`. Details are in [`loadtest.md`](loadtest.md).
+
+## AI ops
+
+`ai-ops` on `:8086` reads JSON logs and Prometheus and answers time-boxed questions such as a 20:03 checkout error spike. MCP tools are `explain_incident`, `query_logs`, and `query_metrics`. It does not sit on the reserve path. Details are in [`ai-ops.md`](ai-ops.md).
