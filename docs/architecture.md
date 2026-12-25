@@ -20,12 +20,16 @@ Client
        -> PostgreSQL schema inventory
        -> outbox relay
             -> Redpanda topic inventory.events.v1
+                 -> catalog-service :8082
+                      -> PostgreSQL schema catalog
+                      -> Redis cache
 ```
 
 Public paths served now:
 
-- `POST /api/eval/setup`
-- `POST /api/cart/reserve`
+- `GET /api/stores/{storeId}/products` on catalog `:8082`
+- `POST /api/eval/setup` on inventory `:8080`
+- `POST /api/cart/reserve` on inventory `:8080`
 
 Internal paths:
 
@@ -38,9 +42,15 @@ Internal paths:
 ## Ownership
 
 - Inventory is the only writer of `available` / `reserved` / `on_hand`.
-- Catalog will project inventory events. It will never decrement stock.
+- Catalog projects inventory events into `catalog.store_products`. It never decrements stock.
 - Checkout will own orders and ask inventory to hold, confirm, or release.
-- Redis may hint that a product is sold out. PostgreSQL still decides.
+- Redis is a catalog cache. A stale cache can show old stock; reserve still hits Inventory.
+
+## Catalog reads
+
+`GET /api/stores/{storeId}/products` reads Redis, then the catalog Postgres read model. It does not call Inventory. If the consumer is unhealthy, products are still returned with `stock_status=APPROXIMATE`.
+
+Cache keys are invalidated after the projection transaction commits. A short TTL limits the damage of a missed invalidation. Concurrent misses for the same store share one database load.
 
 ## Lock order
 

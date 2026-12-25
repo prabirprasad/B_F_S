@@ -22,6 +22,7 @@
         <module>contracts</module>
         <module>platform</module>
         <module>inventory-service</module>
+        <module>catalog-service</module>
     </modules>
 
     <properties>

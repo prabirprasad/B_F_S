@@ -1,0 +1,58 @@
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editors / IDEs
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+*~
+
+# Java / Maven / Gradle
+target/
+build/
+.gradle/
+out/
+*.class
+*.jar
+*.war
+*.ear
+!.mvn/wrapper/maven-wrapper.jar
+hs_err_pid*
+replay_pid*
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and runtime
+*.log
+logs/
+*.pid
+
+# Docker / local data
+data/
+postgres-data/
+redis-data/
+redpanda-data/
+
+# Load test output
+k6-results/
+*.har
+
+# Local Maven download used only if the wrapper is unavailable
+.tools/

@@ -2,24 +2,25 @@
 
 Zero-oversell inventory for a festival spike across 500 dark stores.
 
-This repository is built in sections. Inventory reserve is in place, and the outbox relay now publishes inventory events to Redpanda.
+This repository is built in sections. Inventory reserve, the outbox relay, and the catalog read model are in place.
 
 The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 
 ## What is in the repo now
 
 - Docker Compose: PostgreSQL, Redis, Redpanda
-- Maven multi-module build: `contracts`, `platform`, `inventory-service`
+- Maven multi-module build: `contracts`, `platform`, `inventory-service`, `catalog-service`
 - PostgreSQL schema `inventory` with `available >= 0` and `available + reserved = on_hand`
 - `POST /api/eval/setup` (only when `EVAL_ENABLED=true`)
 - `POST /api/cart/reserve` with Bearer auth, `409` sold out
 - Reservation TTL sweeper using the database clock and `SKIP LOCKED`
 - Internal hold / confirm / release for the later checkout saga
 - Transactional outbox plus a relay that publishes `inventory.events.v1`
-- OpenAPI for the inventory HTTP surface
+- Catalog CQRS read model with Redis cache and `GET /api/stores/{storeId}/products`
+- OpenAPI for the inventory and catalog HTTP surfaces
 - Event envelope and inventory event schemas in [`docs/events.md`](docs/events.md)
 
-Later sections add the catalog read model, checkout saga, gateway spike protection, notification worker, load test, observability, and the JavaScript storefront.
+Later sections add the checkout saga, gateway spike protection, notification worker, load test, observability, and the JavaScript storefront.
 
 ## Requirements
 
@@ -56,7 +57,19 @@ $env:EVAL_ENABLED = "true"
 .\mvnw.cmd -pl inventory-service -am spring-boot:run
 ```
 
-Inventory listens on `http://localhost:8080`.
+Start catalog in a second terminal:
+
+```bash
+./mvnw -pl catalog-service -am spring-boot:run
+```
+
+On Windows:
+
+```powershell
+.\mvnw.cmd -pl catalog-service -am spring-boot:run
+```
+
+Inventory listens on `http://localhost:8080`. Catalog listens on `http://localhost:8082`.
 
 - Swagger UI: `http://localhost:8080/swagger-ui.html`
 - Health: `http://localhost:8080/actuator/health`
@@ -64,6 +77,27 @@ Inventory listens on `http://localhost:8080`.
 `EVAL_ENABLED` defaults to `false`. Set `EVAL_ENABLED=true` locally and on the eval deployment so `POST /api/eval/setup` is registered.
 
 ## Required contracts in this section
+
+### `GET /api/stores/{storeId}/products`
+
+Served by catalog on port `8082`. Header: `Authorization: Bearer <token>`
+
+Returns the cached read model. `available` may lag inventory by seconds. This path never writes stock.
+
+```json
+{
+  "store_id": "store-1",
+  "products": [
+    {
+      "product_id": "sku-hot-1",
+      "name": "sku-hot-1",
+      "price": 19900,
+      "available": 49,
+      "stock_status": "FRESH"
+    }
+  ]
+}
+```
 
 ### `POST /api/eval/setup`
 
@@ -144,6 +178,8 @@ See [`.env.example`](.env.example). Important flags:
 | `RESERVATION_HOLD_SECONDS` | Checkout hold lease, default `900` |
 | `KAFKA_BOOTSTRAP_SERVERS` | Redpanda/Kafka bootstrap, default `localhost:9092` |
 | `OUTBOX_RELAY_ENABLED` | Publishes unpublished outbox rows, default `true` |
+| `CATALOG_PORT` | Catalog HTTP port, default `8082` |
+| `REDIS_HOST` | Redis host for the catalog cache, default `localhost` |
 
 ## Manual git
 

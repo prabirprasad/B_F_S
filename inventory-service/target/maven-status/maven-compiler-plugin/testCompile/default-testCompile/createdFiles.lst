@@ -1,5 +1,0 @@
-com\blinkut\inventory\InventoryApiIT.class
-com\blinkut\inventory\OutboxRelayIT.class
-com\blinkut\inventory\service\OutboxRelayTest.class
-com\blinkut\inventory\service\OutboxRelayTest$1.class
-com\blinkut\inventory\EvalDisabledIT.class

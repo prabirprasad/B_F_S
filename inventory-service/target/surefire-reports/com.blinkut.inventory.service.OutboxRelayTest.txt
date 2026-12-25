@@ -1,4 +1,0 @@
--------------------------------------------------------------------------------
-Test set: com.blinkut.inventory.service.OutboxRelayTest
--------------------------------------------------------------------------------
-Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.337 s -- in com.blinkut.inventory.service.OutboxRelayTest
