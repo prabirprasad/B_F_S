@@ -222,6 +222,7 @@ public class CheckoutService {
                     .orElseThrow(() -> ApiException.conflict("Order could not be confirmed"));
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("orderId", locked.id().toString());
+            payload.put("userId", locked.userId());
             payload.put("reservationId", locked.reservationId().toString());
             payload.put("paymentId", locked.paymentId());
             payload.put("status", OrderRecord.CONFIRMED);
@@ -247,6 +248,7 @@ public class CheckoutService {
                     .orElseThrow(() -> ApiException.conflict("Order could not be failed"));
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("orderId", locked.id().toString());
+            payload.put("userId", locked.userId());
             payload.put("reservationId", locked.reservationId().toString());
             payload.put("reason", reason);
             payload.put("status", OrderRecord.FAILED);
@@ -303,6 +305,7 @@ public class CheckoutService {
     private static Map<String, Object> refundedPayload(OrderRecord order) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("orderId", order.id().toString());
+        payload.put("userId", order.userId());
         payload.put("paymentId", order.paymentId());
         payload.put("reason", "LATE_SUCCESS_AFTER_FAILURE");
         return payload;

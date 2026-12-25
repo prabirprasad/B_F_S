@@ -1,0 +1,71 @@
+server:
+  port: ${NOTIFY_PORT:8085}
+
+spring:
+  application:
+    name: notification-worker
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/blinkut}
+    username: ${SPRING_DATASOURCE_USERNAME:blinkut}
+    password: ${SPRING_DATASOURCE_PASSWORD:blinkut}
+    hikari:
+      maximum-pool-size: 16
+      minimum-idle: 2
+      connection-timeout: 3000
+  flyway:
+    enabled: true
+    schemas: notify
+    default-schema: notify
+    create-schemas: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      fail-fast: false
+    consumer:
+      group-id: notification-worker
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+blinkut:
+  notify:
+    internal-token: ${INTERNAL_TOKEN:dev-internal-token}
+    checkout-topic: checkout.orders.v1
+    inventory-topic: inventory.events.v1
+    dlq-topic: notify.dlq.v1
+    max-attempts: ${NOTIFY_MAX_ATTEMPTS:5}
+    retry-sweep-ms: 2000
+    fail-send: ${NOTIFY_FAIL_SEND:false}
+
+logging:
+  level:
+    root: INFO
+    com.blinkut: INFO

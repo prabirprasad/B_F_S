@@ -2,14 +2,14 @@
 
 Zero-oversell inventory for a festival spike across 500 dark stores.
 
-This repository is built in sections. Inventory reserve, the outbox relay, the catalog read model, the checkout saga, and the gateway are in place.
+This repository is built in sections. Inventory reserve, the outbox relay, the catalog read model, the checkout saga, the gateway, and the notification worker are in place.
 
 The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 
 ## What is in the repo now
 
 - Docker Compose: PostgreSQL, Redis, Redpanda
-- Maven multi-module build: `contracts`, `platform`, `inventory-service`, `catalog-service`, `checkout-service`, `payment-mock`, `gateway`
+- Maven multi-module build: `contracts`, `platform`, `inventory-service`, `catalog-service`, `checkout-service`, `payment-mock`, `gateway`, `notification-worker`
 - PostgreSQL schema `inventory` with `available >= 0` and `available + reserved = on_hand`
 - `POST /api/eval/setup` (only when `EVAL_ENABLED=true`)
 - `POST /api/cart/reserve` with Bearer auth, `409` sold out
@@ -20,10 +20,11 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 - Checkout saga: `POST /api/checkout`, `GET /api/orders/{id}`, signed `POST /api/payments/webhook`
 - Payment mock with delayed, signed, sometimes failing, dropped, or duplicated webhooks
 - Gateway on `:8084` with Bearer auth, Redis rate limits, waiting room, bulkheads, and `429` + `Retry-After`
-- OpenAPI for the inventory, catalog, checkout, payment, and gateway HTTP surfaces
+- Notification worker on `:8085` consuming order and inventory events, with retries and `notify.dlq.v1`
+- OpenAPI for the inventory, catalog, checkout, payment, gateway, and notification HTTP surfaces
 - Event envelope and inventory/order event schemas in [`docs/events.md`](docs/events.md)
 
-Later sections add the notification worker, load test, observability, and the JavaScript storefront.
+Later sections add load test, observability, and the JavaScript storefront.
 
 ## Requirements
 
@@ -60,13 +61,14 @@ $env:EVAL_ENABLED = "true"
 .\mvnw.cmd -pl inventory-service -am spring-boot:run
 ```
 
-Start payment mock, checkout, catalog, and gateway in separate terminals:
+Start payment mock, checkout, catalog, gateway, and the notification worker in separate terminals:
 
 ```bash
 ./mvnw -pl payment-mock -am spring-boot:run
 ./mvnw -pl checkout-service -am spring-boot:run
 ./mvnw -pl catalog-service -am spring-boot:run
 EVAL_ENABLED=true ./mvnw -pl gateway -am spring-boot:run
+./mvnw -pl notification-worker -am spring-boot:run
 ```
 
 On Windows:
@@ -77,9 +79,10 @@ On Windows:
 .\mvnw.cmd -pl catalog-service -am spring-boot:run
 $env:EVAL_ENABLED = "true"
 .\mvnw.cmd -pl gateway -am spring-boot:run
+.\mvnw.cmd -pl notification-worker -am spring-boot:run
 ```
 
-Public traffic goes to the gateway at `http://localhost:8084`. Inventory listens on `http://localhost:8080`. Checkout listens on `http://localhost:8081`. Catalog listens on `http://localhost:8082`. Payment mock listens on `http://localhost:8083`.
+Public traffic goes to the gateway at `http://localhost:8084`. Inventory listens on `http://localhost:8080`. Checkout listens on `http://localhost:8081`. Catalog listens on `http://localhost:8082`. Payment mock listens on `http://localhost:8083`. The notification worker listens on `http://localhost:8085`.
 
 - Swagger UI: `http://localhost:8084/swagger-ui.html`
 - Health: `http://localhost:8084/actuator/health`
@@ -212,6 +215,8 @@ See [`.env.example`](.env.example). Important flags:
 | `CHECKOUT_PORT` | Checkout HTTP port, default `8081` |
 | `WAITING_ROOM_ADMIT_PER_SECOND` | Flash-product admissions per second, default `500` |
 | `USER_RATE_LIMIT_PER_SECOND` | Per-user write limit, default `30` |
+| `NOTIFY_PORT` | Notification worker HTTP port, default `8085` |
+| `NOTIFY_MAX_ATTEMPTS` | Failed sends before DLQ, default `5` |
 | `PAYMENT_PORT` | Payment mock HTTP port, default `8083` |
 | `PAYMENT_WEBHOOK_SECRET` | HMAC secret for payment webhooks |
 | `PAYMENT_TIMEOUT_SECONDS` | Pending payment timeout, default `120` |

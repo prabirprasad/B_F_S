@@ -26,6 +26,7 @@
         <module>checkout-service</module>
         <module>payment-mock</module>
         <module>gateway</module>
+        <module>notification-worker</module>
     </modules>
 
     <properties>

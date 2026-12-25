@@ -318,6 +318,7 @@ public class InventoryService {
     private static Map<String, Object> releasedPayload(Reservation reservation, StockItem stock, String reason) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("reservationId", reservation.id().toString());
+        payload.put("userId", reservation.userId());
         if (reservation.orderId() != null) {
             payload.put("orderId", reservation.orderId());
         }

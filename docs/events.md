@@ -91,6 +91,7 @@ Hold does not change stock counters. `aggregateVersion` stays at the stock versi
 ```json
 {
   "reservationId": "uuid",
+  "userId": "uuid",
   "orderId": "uuid",
   "storeId": "store-1",
   "productId": "sku-hot-1",
@@ -130,6 +131,7 @@ Partition key: `orderId`
 ```json
 {
   "orderId": "uuid",
+  "userId": "uuid",
   "reservationId": "uuid",
   "paymentId": "uuid",
   "status": "CONFIRMED"
@@ -141,6 +143,7 @@ Partition key: `orderId`
 ```json
 {
   "orderId": "uuid",
+  "userId": "uuid",
   "reservationId": "uuid",
   "reason": "PAYMENT_TIMEOUT",
   "status": "FAILED"
@@ -152,6 +155,7 @@ Partition key: `orderId`
 ```json
 {
   "orderId": "uuid",
+  "userId": "uuid",
   "paymentId": "uuid",
   "reason": "LATE_SUCCESS_AFTER_FAILURE"
 }
@@ -162,3 +166,7 @@ Partition key: `orderId`
 Write the business row and the outbox row in one PostgreSQL transaction. Publish only after that commit. Mark the outbox row published only after the broker ack. Delivery is at-least-once. Consumers are idempotent.
 
 The inventory relay publishes to `inventory.events.v1` with key `storeId:productId`. The checkout relay publishes to `checkout.orders.v1` with key `orderId`. Replay is `POST /internal/outbox/replay` with header `X-Internal-Token`.
+
+## Topic `notify.dlq.v1`
+
+The notification worker publishes the original event envelope here after `NOTIFY_MAX_ATTEMPTS` failed sends. Replay is `POST /internal/notifications/dlq/replay` with header `X-Internal-Token`.

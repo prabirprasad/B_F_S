@@ -34,6 +34,11 @@ Client
             -> signed webhook back to checkout
        -> outbox relay
             -> Redpanda topic checkout.orders.v1
+                 -> notification-worker :8085
+                      -> PostgreSQL schema notify
+                      -> notify.dlq.v1 after repeated send failures
+            -> Redpanda topic inventory.events.v1
+                 -> notification-worker :8085
 ```
 
 Public paths are served by the gateway on `:8084` and forwarded to the owning service:
@@ -63,6 +68,7 @@ Internal paths:
 - Checkout owns orders and asks inventory to hold, confirm, or release. It never decrements stock itself.
 - Payment mock owns payment intents and webhook delivery.
 - Gateway owns admission control. It does not own stock.
+- Notification worker owns delivery attempts. It never changes stock or orders.
 - Redis is a catalog cache plus gateway rate limits and waiting room. A stale cache can show old stock; reserve still hits Inventory.
 
 ## Gateway spike protection
@@ -104,3 +110,9 @@ Checkout uses the same outbox rule for `checkout.orders.v1`, keyed by `orderId`.
 6. A success webhook after failure refunds the payment and does not confirm stock.
 
 Webhook verification uses the raw body, HMAC-SHA256, and a timestamp skew window.
+
+## Notifications
+
+The worker consumes `checkout.orders.v1` and TTL releases from `inventory.events.v1`. Each shopper event inserts a `notify.notifications` row keyed by `eventId`, sends a log stub, then marks the event processed. A duplicate delivery does not send twice. Transient failures retry. After `NOTIFY_MAX_ATTEMPTS` the original envelope is published to `notify.dlq.v1` and the row is marked `DEAD`. Checkout stays up if the worker is down; the consumer catches up from Kafka when it returns.
+
+`POST /internal/notifications/dlq/replay` retries every dead notification.

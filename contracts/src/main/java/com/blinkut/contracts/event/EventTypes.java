@@ -4,6 +4,7 @@ public final class EventTypes {
 
     public static final String INVENTORY_TOPIC = "inventory.events.v1";
     public static final String CHECKOUT_TOPIC = "checkout.orders.v1";
+    public static final String NOTIFY_DLQ_TOPIC = "notify.dlq.v1";
 
     public static final String STOCK_ADJUSTED = "inventory.stock-adjusted";
     public static final String RESERVATION_CREATED = "inventory.reservation-created";
