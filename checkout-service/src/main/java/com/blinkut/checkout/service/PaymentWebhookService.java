@@ -3,6 +3,7 @@ package com.blinkut.checkout.service;
 import com.blinkut.checkout.config.CheckoutProperties;
 import com.blinkut.checkout.domain.OrderRecord;
 import com.blinkut.checkout.jdbc.CheckoutRepository;
+import com.blinkut.checkout.metrics.CheckoutMetrics;
 import com.blinkut.contracts.api.PaymentWebhookRequest;
 import com.blinkut.contracts.event.ReleaseReasons;
 import com.blinkut.platform.api.ApiException;
@@ -25,6 +26,7 @@ public class PaymentWebhookService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
+    private final CheckoutMetrics metrics;
 
     public PaymentWebhookService(
             CheckoutRepository repository,
@@ -32,7 +34,8 @@ public class PaymentWebhookService {
             CheckoutProperties properties,
             ObjectMapper objectMapper,
             Clock clock,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            CheckoutMetrics metrics
     ) {
         this.repository = repository;
         this.checkoutService = checkoutService;
@@ -40,6 +43,7 @@ public class PaymentWebhookService {
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.metrics = metrics;
     }
 
     public void handle(String signatureHeader, byte[] rawBody) {
@@ -50,6 +54,7 @@ public class PaymentWebhookService {
                 properties.webhookSkewSeconds(),
                 clock
         )) {
+            metrics.webhookFailed();
             throw ApiException.unauthorized("Invalid webhook signature");
         }
         PaymentWebhookRequest request = parse(rawBody);
@@ -65,12 +70,15 @@ public class PaymentWebhookService {
 
         if ("SUCCEEDED".equals(request.status())) {
             onSuccess(order, request.paymentId());
+            metrics.webhookAccepted();
             return;
         }
         if ("FAILED".equals(request.status())) {
             onFailure(order, request.paymentId());
+            metrics.webhookAccepted();
             return;
         }
+        metrics.webhookFailed();
         throw ApiException.validation("Unknown payment status");
     }
 

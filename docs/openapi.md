@@ -1,0 +1,23 @@
+# Public OpenAPI
+
+The gateway is the public contract. Swagger UI is `http://localhost:8084/swagger-ui.html`. The machine-readable document is `http://localhost:8084/v3/api-docs`.
+
+Each backend also publishes its own OpenAPI on its port under `/v3/api-docs`.
+
+| Method | Path | Auth | Owner |
+| --- | --- | --- | --- |
+| `GET` | `/api/stores/{storeId}/products` | Bearer | catalog |
+| `POST` | `/api/cart/reserve` | Bearer | inventory |
+| `POST` | `/api/checkout` | Bearer + `Idempotency-Key` | checkout |
+| `GET` | `/api/orders/{id}` | Bearer | checkout |
+| `POST` | `/api/payments/webhook` | `X-Signature` | checkout |
+| `POST` | `/api/eval/setup` | none, only if `EVAL_ENABLED=true` | inventory |
+
+Internal routes use `X-Internal-Token`:
+
+- inventory hold, confirm, release, outbox replay
+- payment create and refund
+- checkout outbox replay
+- notification list and DLQ replay
+
+Event payloads are documented in [`events.md`](events.md). The envelope schema is [`schemas/event-envelope.schema.json`](schemas/event-envelope.schema.json).

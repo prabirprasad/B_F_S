@@ -1,8 +1,10 @@
 package com.blinkut.notify.consumer;
 
 import com.blinkut.contracts.event.EventEnvelope;
+import com.blinkut.notify.metrics.NotifyMetrics;
 import com.blinkut.notify.service.NotificationProcessor;
 import com.blinkut.platform.correlation.CorrelationIds;
+import io.micrometer.core.instrument.Timer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
@@ -18,10 +20,12 @@ public class NotifyEventConsumer {
 
     private final ObjectMapper objectMapper;
     private final NotificationProcessor processor;
+    private final NotifyMetrics metrics;
 
-    public NotifyEventConsumer(ObjectMapper objectMapper, NotificationProcessor processor) {
+    public NotifyEventConsumer(ObjectMapper objectMapper, NotificationProcessor processor, NotifyMetrics metrics) {
         this.objectMapper = objectMapper;
         this.processor = processor;
+        this.metrics = metrics;
     }
 
     @KafkaListener(id = "notify-orders", topics = "${blinkut.notify.checkout-topic:checkout.orders.v1}")
@@ -35,6 +39,7 @@ public class NotifyEventConsumer {
     }
 
     private void handle(ConsumerRecord<String, String> record) {
+        Timer.Sample sample = metrics.startConsume();
         try {
             EventEnvelope event = objectMapper.readValue(record.value(), EventEnvelope.class);
             if (event.correlationId() != null) {
@@ -42,12 +47,15 @@ public class NotifyEventConsumer {
             }
             processor.process(event, record.topic(), record.value());
         } catch (RuntimeException ex) {
+            metrics.consumeFailed();
             log.error("Notification consume failed topic={} offset={}", record.topic(), record.offset(), ex);
             throw ex;
         } catch (Exception ex) {
+            metrics.consumeFailed();
             log.error("Notification payload invalid topic={} offset={}", record.topic(), record.offset(), ex);
             throw new IllegalStateException("Notification consume failed", ex);
         } finally {
+            metrics.recordConsume(sample);
             MDC.remove(CorrelationIds.MDC_KEY);
         }
     }

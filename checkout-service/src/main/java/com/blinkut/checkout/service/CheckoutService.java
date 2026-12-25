@@ -5,6 +5,8 @@ import com.blinkut.checkout.client.PaymentClient;
 import com.blinkut.checkout.config.CheckoutProperties;
 import com.blinkut.checkout.domain.OrderRecord;
 import com.blinkut.checkout.jdbc.CheckoutRepository;
+import com.blinkut.checkout.metrics.CheckoutMetrics;
+import io.micrometer.core.instrument.Timer;
 import com.blinkut.contracts.api.OrderResponse;
 import com.blinkut.contracts.api.PaymentResponse;
 import com.blinkut.contracts.api.ReservationView;
@@ -29,6 +31,7 @@ public class CheckoutService {
     private final PaymentClient paymentClient;
     private final CheckoutProperties properties;
     private final TransactionTemplate transactionTemplate;
+    private final CheckoutMetrics metrics;
 
     public CheckoutService(
             CheckoutRepository repository,
@@ -36,7 +39,8 @@ public class CheckoutService {
             InventoryClient inventoryClient,
             PaymentClient paymentClient,
             CheckoutProperties properties,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            CheckoutMetrics metrics
     ) {
         this.repository = repository;
         this.outboxWriter = outboxWriter;
@@ -44,9 +48,19 @@ public class CheckoutService {
         this.paymentClient = paymentClient;
         this.properties = properties;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.metrics = metrics;
     }
 
     public OrderResponse checkout(String userId, String reservationIdRaw, String idempotencyKey) {
+        Timer.Sample sample = metrics.startCheckout();
+        try {
+            return doCheckout(userId, reservationIdRaw, idempotencyKey);
+        } finally {
+            metrics.recordCheckout(sample);
+        }
+    }
+
+    private OrderResponse doCheckout(String userId, String reservationIdRaw, String idempotencyKey) {
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             throw ApiException.validation("Idempotency-Key is required");
         }

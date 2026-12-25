@@ -1,6 +1,6 @@
 # Event schemas
 
-Every event uses this envelope.
+Every event uses this envelope. The JSON Schema is [`schemas/event-envelope.schema.json`](schemas/event-envelope.schema.json).
 
 ```json
 {

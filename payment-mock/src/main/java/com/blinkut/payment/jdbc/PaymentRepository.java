@@ -43,10 +43,12 @@ public class PaymentRepository {
         jdbc.update(
                 """
                 INSERT INTO payment.payments (
-                    id, order_id, amount, status, webhook_attempts, next_webhook_at, created_at, updated_at
+                    id, order_id, amount, status, webhook_attempts, next_webhook_at,
+                    correlation_id, created_at, updated_at
                 ) VALUES (
                     :id, :orderId, :amount, :status, 0,
-                    now() + make_interval(secs => :delaySeconds), now(), now()
+                    now() + make_interval(secs => :delaySeconds),
+                    :correlationId, now(), now()
                 )
                 """,
                 new MapSqlParameterSource()
@@ -55,6 +57,7 @@ public class PaymentRepository {
                         .addValue("amount", payment.amount())
                         .addValue("status", payment.status())
                         .addValue("delaySeconds", delayMs / 1000.0)
+                        .addValue("correlationId", payment.correlationId())
         );
     }
 
@@ -133,7 +136,8 @@ public class PaymentRepository {
             rs.getInt("amount"),
             rs.getString("status"),
             rs.getInt("webhook_attempts"),
-            toInstant(rs.getTimestamp("next_webhook_at"))
+            toInstant(rs.getTimestamp("next_webhook_at")),
+            rs.getString("correlation_id")
     );
 
     private static Instant toInstant(Timestamp timestamp) {

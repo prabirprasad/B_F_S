@@ -9,7 +9,8 @@ public record PaymentRecord(
         int amount,
         String status,
         int webhookAttempts,
-        Instant nextWebhookAt
+        Instant nextWebhookAt,
+        String correlationId
 ) {
     public static final String CREATED = "CREATED";
     public static final String SUCCEEDED = "SUCCEEDED";

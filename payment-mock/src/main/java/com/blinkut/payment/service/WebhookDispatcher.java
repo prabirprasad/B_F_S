@@ -119,7 +119,7 @@ public class WebhookDispatcher {
                     .uri(properties.checkoutWebhookUrl())
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Signature", signature)
-                    .header(CorrelationIds.HEADER, correlationId())
+                    .header(CorrelationIds.HEADER, correlationId(payment))
                     .body(rawBody)
                     .retrieve()
                     .toBodilessEntity();
@@ -137,7 +137,10 @@ public class WebhookDispatcher {
         return Math.max(properties.delayMs(), 500);
     }
 
-    private static String correlationId() {
+    private static String correlationId(PaymentRecord payment) {
+        if (payment.correlationId() != null && !payment.correlationId().isBlank()) {
+            return payment.correlationId();
+        }
         String value = MDC.get(CorrelationIds.MDC_KEY);
         return value == null ? UUID.randomUUID().toString() : value;
     }

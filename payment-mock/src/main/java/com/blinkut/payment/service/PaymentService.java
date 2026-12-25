@@ -6,6 +6,8 @@ import com.blinkut.payment.config.PaymentProperties;
 import com.blinkut.payment.domain.PaymentRecord;
 import com.blinkut.payment.jdbc.PaymentRepository;
 import com.blinkut.platform.api.ApiException;
+import com.blinkut.platform.correlation.CorrelationIds;
+import org.slf4j.MDC;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +38,8 @@ public class PaymentService {
                 request.amount(),
                 PaymentRecord.CREATED,
                 0,
-                null
+                null,
+                MDC.get(CorrelationIds.MDC_KEY)
         );
         try {
             repository.insert(created, properties.delayMs());

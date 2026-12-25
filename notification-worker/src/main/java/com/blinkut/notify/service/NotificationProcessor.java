@@ -4,6 +4,7 @@ import com.blinkut.contracts.event.EventEnvelope;
 import com.blinkut.notify.config.NotifyProperties;
 import com.blinkut.notify.domain.NotificationRecord;
 import com.blinkut.notify.jdbc.NotifyRepository;
+import com.blinkut.notify.metrics.NotifyMetrics;
 import com.blinkut.notify.send.NotificationSender;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -27,6 +28,7 @@ public class NotificationProcessor {
     private final NotifyProperties properties;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
+    private final NotifyMetrics metrics;
 
     public NotificationProcessor(
             NotifyRepository repository,
@@ -35,7 +37,8 @@ public class NotificationProcessor {
             DlqPublisher dlqPublisher,
             NotifyProperties properties,
             ObjectMapper objectMapper,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            NotifyMetrics metrics
     ) {
         this.repository = repository;
         this.router = router;
@@ -44,6 +47,7 @@ public class NotificationProcessor {
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.metrics = metrics;
     }
 
     public void process(EventEnvelope event, String sourceTopic, String rawPayload) {
@@ -139,10 +143,12 @@ public class NotificationProcessor {
                 repository.markSent(notification.id());
                 repository.markProcessed(notification.eventId());
             });
+            metrics.sent();
         } catch (RuntimeException ex) {
             Integer attempts = transactionTemplate.execute(status ->
                     repository.markFailed(notification.id(), ex.getMessage()));
             int currentAttempts = attempts == null ? notification.attempts() + 1 : attempts;
+            metrics.failed();
             log.warn("Notification send failed eventId={} attempts={}", notification.eventId(), currentAttempts, ex);
             if (currentAttempts >= properties.maxAttempts()) {
                 NotificationRecord failed = repository.findById(notification.id()).orElse(notification);
@@ -151,6 +157,7 @@ public class NotificationProcessor {
                     repository.markDead(notification.id(), ex.getMessage());
                     repository.markProcessed(notification.eventId());
                 });
+                metrics.dead();
                 return;
             }
             throw ex;

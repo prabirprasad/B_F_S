@@ -9,12 +9,14 @@ import com.blinkut.gateway.limit.OutboxBackpressure;
 import com.blinkut.gateway.limit.RateLimiter;
 import com.blinkut.gateway.limit.SoldOutHints;
 import com.blinkut.gateway.limit.WaitingRoom;
+import com.blinkut.gateway.metrics.GatewayMetrics;
 import com.blinkut.gateway.proxy.BackendProxy;
 import com.blinkut.gateway.security.GatewayAuthFilter;
 import com.blinkut.platform.api.ApiException;
 import com.blinkut.platform.correlation.CorrelationIds;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,6 +44,7 @@ public class GatewayController {
     private final SoldOutHints soldOutHints;
     private final OutboxBackpressure backpressure;
     private final ObjectMapper objectMapper;
+    private final GatewayMetrics metrics;
 
     public GatewayController(
             GatewayProperties properties,
@@ -51,7 +54,8 @@ public class GatewayController {
             Bulkheads bulkheads,
             SoldOutHints soldOutHints,
             OutboxBackpressure backpressure,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            GatewayMetrics metrics
     ) {
         this.properties = properties;
         this.proxy = proxy;
@@ -61,6 +65,7 @@ public class GatewayController {
         this.soldOutHints = soldOutHints;
         this.backpressure = backpressure;
         this.objectMapper = objectMapper;
+        this.metrics = metrics;
     }
 
     @GetMapping("/api/stores/{storeId}/products")
@@ -88,14 +93,19 @@ public class GatewayController {
     @PostMapping("/api/cart/reserve")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Reserve stock")
+    @ApiResponse(responseCode = "201", description = "Reservation created")
+    @ApiResponse(responseCode = "409", description = "Sold out")
+    @ApiResponse(responseCode = "429", description = "Waiting room or rate limit, Retry-After is set")
     public ResponseEntity<byte[]> reserve(@RequestBody byte[] body, HttpServletRequest request) {
         ResponseEntity<byte[]> limited = guardWrite(request);
         if (limited != null) {
+            metrics.reserveShed();
             return limited;
         }
         ReserveRequest reserveRequest = parseReserve(body);
         String userId = (String) request.getAttribute(GatewayAuthFilter.USER_ID_ATTRIBUTE);
         if (soldOutHints.soldOut(reserveRequest.storeId(), reserveRequest.productId())) {
+            metrics.reserveSoldOut();
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(errorBytes(ErrorCode.SOLD_OUT, "Product is sold out"));
@@ -106,14 +116,28 @@ public class GatewayController {
                 userId
         );
         if (!admission.admitted()) {
+            metrics.reserveShed();
             return tooManyRequests(admission.retryAfterSeconds());
         }
         if (!bulkheads.tryInventory()) {
+            metrics.reserveShed();
             return tooManyRequests(properties.retryAfterSeconds());
         }
         try {
-            return proxy.forward(properties.inventoryBaseUrl(), properties.inventoryReadTimeoutMs(), request, body);
+            ResponseEntity<byte[]> response = proxy.forward(
+                    properties.inventoryBaseUrl(),
+                    properties.inventoryReadTimeoutMs(),
+                    request,
+                    body
+            );
+            if (response.getStatusCode().value() == 409) {
+                metrics.reserveSoldOut();
+            } else if (response.getStatusCode().value() == 429) {
+                metrics.reserveShed();
+            }
+            return response;
         } catch (ResourceAccessException ex) {
+            metrics.reserveShed();
             return tooManyRequests(properties.retryAfterSeconds());
         } finally {
             bulkheads.releaseInventory();
@@ -123,17 +147,32 @@ public class GatewayController {
     @PostMapping("/api/checkout")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Start checkout")
+    @ApiResponse(responseCode = "201", description = "Order created")
+    @ApiResponse(responseCode = "409", description = "Reservation already checked out")
+    @ApiResponse(responseCode = "429", description = "Rate limit or checkout shed, Retry-After is set")
     public ResponseEntity<byte[]> checkout(@RequestBody byte[] body, HttpServletRequest request) {
         ResponseEntity<byte[]> limited = guardWrite(request);
         if (limited != null) {
+            metrics.checkoutShed();
             return limited;
         }
         if (!bulkheads.tryCheckout()) {
+            metrics.checkoutShed();
             return tooManyRequests(properties.retryAfterSeconds());
         }
         try {
-            return proxy.forward(properties.checkoutBaseUrl(), properties.checkoutReadTimeoutMs(), request, body);
+            ResponseEntity<byte[]> response = proxy.forward(
+                    properties.checkoutBaseUrl(),
+                    properties.checkoutReadTimeoutMs(),
+                    request,
+                    body
+            );
+            if (response.getStatusCode().value() == 429) {
+                metrics.checkoutShed();
+            }
+            return response;
         } catch (ResourceAccessException ex) {
+            metrics.checkoutShed();
             return tooManyRequests(properties.retryAfterSeconds());
         } finally {
             bulkheads.releaseCheckout();

@@ -10,6 +10,7 @@ import com.blinkut.inventory.domain.Reservation;
 import com.blinkut.inventory.domain.ReservationStatus;
 import com.blinkut.inventory.domain.StockItem;
 import com.blinkut.inventory.jdbc.InventoryRepository;
+import com.blinkut.inventory.metrics.InventoryMetrics;
 import com.blinkut.platform.api.ApiException;
 import com.blinkut.platform.auth.AccessTokenService;
 import org.springframework.dao.DuplicateKeyException;
@@ -29,17 +30,20 @@ public class InventoryService {
     private final OutboxWriter outboxWriter;
     private final AccessTokenService tokens;
     private final InventoryProperties properties;
+    private final InventoryMetrics metrics;
 
     public InventoryService(
             InventoryRepository repository,
             OutboxWriter outboxWriter,
             AccessTokenService tokens,
-            InventoryProperties properties
+            InventoryProperties properties,
+            InventoryMetrics metrics
     ) {
         this.repository = repository;
         this.outboxWriter = outboxWriter;
         this.tokens = tokens;
         this.properties = properties;
+        this.metrics = metrics;
     }
 
     @Transactional
@@ -93,6 +97,7 @@ public class InventoryService {
             if (repository.findStock(storeId, productId).isEmpty()) {
                 throw ApiException.notFound("Store does not sell this product");
             }
+            metrics.reserveSoldOut();
             throw ApiException.soldOut();
         }
 
@@ -124,6 +129,7 @@ public class InventoryService {
                 partitionKey,
                 payload
         );
+        metrics.reserveSucceeded();
         return new ReserveResponse(reservation.id().toString(), reservation.expiresAt());
     }
 

@@ -8,7 +8,7 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 
 ## What is in the repo now
 
-- Docker Compose: PostgreSQL, Redis, Redpanda
+- Docker Compose: PostgreSQL, Redis, Redpanda, Prometheus, Grafana
 - Maven multi-module build: `contracts`, `platform`, `inventory-service`, `catalog-service`, `checkout-service`, `payment-mock`, `gateway`, `notification-worker`
 - PostgreSQL schema `inventory` with `available >= 0` and `available + reserved = on_hand`
 - `POST /api/eval/setup` (only when `EVAL_ENABLED=true`)
@@ -22,9 +22,10 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 - Gateway on `:8084` with Bearer auth, Redis rate limits, waiting room, bulkheads, and `429` + `Retry-After`
 - Notification worker on `:8085` consuming order and inventory events, with retries and `notify.dlq.v1`
 - OpenAPI for the inventory, catalog, checkout, payment, gateway, and notification HTTP surfaces
+- Prometheus metrics, JSON access logs, and a Grafana dashboard
 - Event envelope and inventory/order event schemas in [`docs/events.md`](docs/events.md)
 
-Later sections add load test, observability, and the JavaScript storefront.
+Later sections add the load test and the JavaScript storefront. Observability is in [`docs/observability.md`](docs/observability.md). Grafana is `http://localhost:3000`.
 
 ## Requirements
 
@@ -86,6 +87,8 @@ Public traffic goes to the gateway at `http://localhost:8084`. Inventory listens
 
 - Swagger UI: `http://localhost:8084/swagger-ui.html`
 - Health: `http://localhost:8084/actuator/health`
+- Prometheus: `http://localhost:9090`
+- Grafana: `http://localhost:3000`
 
 `EVAL_ENABLED` defaults to `false`. Set `EVAL_ENABLED=true` locally and on the eval deployment so `POST /api/eval/setup` is registered.
 
@@ -221,6 +224,8 @@ See [`.env.example`](.env.example). Important flags:
 | `PAYMENT_WEBHOOK_SECRET` | HMAC secret for payment webhooks |
 | `PAYMENT_TIMEOUT_SECONDS` | Pending payment timeout, default `120` |
 | `REDIS_HOST` | Redis host for the catalog cache, default `localhost` |
+| `PROMETHEUS_PORT` | Prometheus UI, default `9090` |
+| `GRAFANA_PORT` | Grafana UI, default `3000` |
 
 ## Manual git
 

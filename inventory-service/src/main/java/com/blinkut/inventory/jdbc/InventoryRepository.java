@@ -305,6 +305,21 @@ public class InventoryRepository {
         );
     }
 
+    public int oversellCount() {
+        Integer count = jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM inventory.stock_items
+                 WHERE available < 0
+                    OR reserved < 0
+                    OR on_hand < 0
+                    OR available + reserved <> on_hand
+                """,
+                new MapSqlParameterSource(),
+                Integer.class
+        );
+        return count == null ? 0 : count;
+    }
+
     public int unpublishedOutboxCount() {
         Integer count = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM inventory.outbox WHERE published_at IS NULL",
