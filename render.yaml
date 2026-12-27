@@ -1,9 +1,12 @@
 services:
   - type: web
-    name: blinkut-storefront
+    name: blinkut-storefront-preview
     runtime: static
     repo: https://github.com/prabirprasad/B_F_S
     branch: feat/premium-storefront
     rootDir: frontend
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
+    envVars:
+      - key: VITE_DEMO_MODE
+        value: "true"
