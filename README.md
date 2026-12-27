@@ -29,6 +29,7 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 - JavaScript storefront in [`docs/frontend.md`](docs/frontend.md)
 - Chaos drills and DLQ replay in [`docs/chaos.md`](docs/chaos.md)
 - Helm chart in [`docs/helm.md`](docs/helm.md)
+- Single-VM Compose deployment with Caddy HTTPS in [`docs/deployment.md`](docs/deployment.md)
 - Nearest-store fulfilment and restock suggestions in [`docs/bonus.md`](docs/bonus.md)
 - Reviewer walkthrough notes in [`docs/walkthrough.md`](docs/walkthrough.md)
 
