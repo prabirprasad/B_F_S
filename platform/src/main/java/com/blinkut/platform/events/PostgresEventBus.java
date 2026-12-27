@@ -1,7 +1,9 @@
 package com.blinkut.platform.events;
 
 import jakarta.annotation.PostConstruct;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.jdbc.core.JdbcTemplate;
+import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
 
 import java.sql.ResultSet;
@@ -11,6 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Component
+@ConditionalOnBean(DataSource.class)
 public class PostgresEventBus {
     private final JdbcTemplate jdbc;
 
