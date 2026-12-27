@@ -1,6 +1,5 @@
 server:
   port: ${INVENTORY_PORT:8080}
-
 spring:
   application:
     name: inventory-service
@@ -33,7 +32,6 @@ spring:
         enable.idempotence: true
         max.in.flight.requests.per.connection: 5
         delivery.timeout.ms: 120000
-
 management:
   endpoints:
     web:
@@ -49,13 +47,11 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
-
 springdoc:
   api-docs:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
-
 blinkut:
   inventory:
     eval-enabled: ${EVAL_ENABLED:false}
@@ -71,7 +67,6 @@ blinkut:
     outbox-relay-batch-size: ${OUTBOX_RELAY_BATCH_SIZE:100}
     inventory-topic: inventory.events.v1
     inventory-topic-partitions: 12
-
 logging:
   level:
     root: INFO
