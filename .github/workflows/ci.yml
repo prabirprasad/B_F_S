@@ -1,4 +1,5 @@
 name: Blinkut CI
+# CI also verifies the PostgreSQL event transport and Render free-tier blueprint.
 
 on:
   push:
