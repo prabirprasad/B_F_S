@@ -159,7 +159,7 @@ services:
       - key: GATEWAY_PORT
         value: "10000"
       - key: INVENTORY_BASE_URL
-        value: https://blinkut-inventory-api.onrender.com
+        value: https://blinkut-inventory-api-36g1.onrender.com
       - key: CATALOG_BASE_URL
         value: https://blinkut-catalog-api-36g1.onrender.com
       - key: CHECKOUT_BASE_URL
