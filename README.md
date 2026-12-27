@@ -19,7 +19,7 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 - Catalog CQRS read model with Redis cache and `GET /api/stores/{storeId}/products`
 - Checkout saga: `POST /api/checkout`, `GET /api/orders/{id}`, signed `POST /api/payments/webhook`
 - Payment mock with delayed, signed, sometimes failing, dropped, or duplicated webhooks
-- Gateway on `:8084` with Bearer auth, Redis rate limits, waiting room, bulkheads, and `429` + `Retry-After`
+- Gateway on `:8084` with public read-only catalogue access, Bearer-authenticated writes/orders, Redis rate limits, waiting room, bulkheads, and `429` + `Retry-After`
 - Notification worker on `:8085` consuming order and inventory events, with retries and `notify.dlq.v1`
 - OpenAPI for the inventory, catalog, checkout, payment, gateway, and notification HTTP surfaces
 - Prometheus metrics, JSON access logs, and a Grafana dashboard
@@ -110,15 +110,15 @@ Public traffic goes to the gateway at `http://localhost:8084`. Inventory listens
 - Grafana: `http://localhost:3000`
 - Storefront: `http://localhost:5173`
 
-`EVAL_ENABLED` defaults to `false`. Set `EVAL_ENABLED=true` locally and on the eval deployment so `POST /api/eval/setup` is registered.
+`EVAL_ENABLED` defaults to `false`. Enable it only in a private evaluation environment: `POST /api/eval/setup` resets inventory and issues shopper tokens. Never enable this destructive endpoint on the public storefront deployment.
 
 ## Required contracts in this section
 
 ### `GET /api/stores/{storeId}/products`
 
-Served by the gateway on port `8084`. Header: `Authorization: Bearer <token>`
+Served by the gateway on port `8084`. **Public read-only endpoint; no shopper token is required.**
 
-Returns the cached read model. `available` may lag inventory by seconds. This path never writes stock.
+The gateway and catalog service apply IP-based rate limiting. Returns the cached read model. `available` may lag inventory by seconds. This path never writes stock. All reservation, checkout, and order routes still require a valid shopper Bearer token.
 
 ```json
 {
