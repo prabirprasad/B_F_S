@@ -15,7 +15,7 @@ import org.springframework.kafka.core.ProducerFactory;
 import java.util.Map;
 
 @Configuration
-@ConditionalOnExpression("'\${BLINKUT_TRANSPORT:kafka}' == 'kafka'")
+@ConditionalOnExpression("'${BLINKUT_TRANSPORT:kafka}' == 'kafka'")
 public class KafkaConfig {
 
     @Bean
