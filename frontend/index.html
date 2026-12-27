@@ -3,55 +3,55 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Blinkut Flash Sale</title>
+    <meta name="theme-color" content="#f7f8f4" />
+    <meta name="description" content="Blinkut — everyday essentials delivered at flash-sale speed." />
+    <title>Blinkut — Groceries in a flash</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <header class="top">
-      <div>
-        <p class="eyebrow">Festival night · 500 dark stores</p>
-        <h1>Blinkut Flash Sale</h1>
-      </div>
-      <p class="hint">Catalog stock can lag. Reserve is the only write path.</p>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Blinkut home"><span class="brand-mark">b</span><span>blinkut<span class="brand-dot">.</span></span></a>
+      <div class="delivery"><span class="pin">⌖</span><span><small>DELIVERING TO</small><strong>Choose your store</strong></span></div>
+      <div class="header-actions"><button class="icon-btn" id="refreshProducts" aria-label="Refresh catalogue">↻</button><button class="account-btn" id="accountButton">Sign in</button></div>
     </header>
 
     <main>
-      <section class="panel">
-        <h2>Shopper</h2>
-        <div class="row">
-          <label>
-            Store
-            <input id="storeId" value="store-1" />
-          </label>
-          <label class="grow">
-            Bearer token
-            <input id="token" placeholder="Paste a token from eval setup" />
-          </label>
-          <button id="loadProducts" type="button">Load products</button>
+      <section class="hero">
+        <div class="hero-copy">
+          <span class="kicker"><i></i> THE QUICKER WAY TO SHOP</span>
+          <h1>Your daily needs.<br /><em>In a blink.</em></h1>
+          <p>Fresh picks, everyday essentials and limited-time drops — right when you need them.</p>
+          <a class="hero-cta" href="#catalogue">Explore the store <span>→</span></a>
+          <div class="hero-proof"><span>⚡</span> Fast checkout <b>·</b> Live inventory <b>·</b> No overselling</div>
         </div>
-        <details>
-          <summary>Local eval setup</summary>
-          <div class="row">
-            <label>Product <input id="evalProduct" value="sku-hot-1" /></label>
-            <label>Stock <input id="evalStock" type="number" min="0" value="10" /></label>
-            <label>Users <input id="evalUsers" type="number" min="1" value="5" /></label>
-            <button id="evalSetup" type="button">Seed and issue tokens</button>
-          </div>
-          <div id="userPick" class="user-pick"></div>
-        </details>
+        <div class="hero-art" aria-hidden="true"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-sun"></div><div class="art-bag">🛍️</div><span class="float-tag tag-one">FRESH DAILY</span><span class="float-tag tag-two">DEALS THAT FLY ⚡</span><span class="art-spark spark-one">✳</span><span class="art-spark spark-two">✦</span></div>
       </section>
 
-      <section id="waiting" class="banner hidden" aria-live="polite"></section>
-      <section id="error" class="banner error hidden" aria-live="assertive"></section>
-      <section id="order" class="banner hidden" aria-live="polite"></section>
+      <section class="flash-strip"><div class="flash-icon">⚡</div><div><strong>Flash deals are here</strong><span>Limited stock. Real-time reservations.</span></div><span class="flash-arrow">→</span></section>
 
-      <section class="panel">
-        <h2>Products</h2>
-        <p id="catalogMeta" class="muted">Load a store to see the cached catalog.</p>
-        <div id="products" class="grid"></div>
+      <section class="catalogue-section" id="catalogue">
+        <div class="section-heading"><div><span class="kicker">THE GOOD STUFF</span><h2>Shop the essentials</h2><p id="catalogMeta">Choose a store to explore what's in stock.</p></div><label class="store-select">STORE <input id="storeId" value="store-1" autocomplete="off" aria-label="Store ID" /></label></div>
+        <div class="catalogue-tools"><div class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search products..." aria-label="Search products" /></div><div class="stock-note"><span class="live-dot"></span> Live catalogue</div></div>
+        <div id="error" class="notice error hidden" role="alert"></div>
+        <div id="waiting" class="notice hidden" aria-live="polite"></div>
+        <div id="order" class="notice success hidden" aria-live="polite"></div>
+        <div id="products" class="product-grid"><div class="empty-state"><span>🛒</span><strong>Your store is loading</strong><p>We’re checking the latest catalogue.</p></div></div>
       </section>
     </main>
 
+    <footer><a class="brand footer-brand" href="/"><span class="brand-mark">b</span><span>blinkut<span class="brand-dot">.</span></span></a><span>Everyday essentials, at the speed of life.</span><span>Built for the blink-and-you-miss-it moment.</span></footer>
+
+    <dialog id="signInDialog" class="auth-dialog">
+      <form method="dialog" class="dialog-close"><button aria-label="Close">×</button></form>
+      <span class="kicker">ONE QUICK STEP</span><h2>Ready to reserve?</h2><p>Browsing is open to everyone. Enter your shopper access token to reserve stock and check out.</p>
+      <label class="token-label">SHOPPER ACCESS TOKEN<input id="tokenInput" type="password" placeholder="Paste your access token" autocomplete="off" /></label>
+      <div id="authError" class="auth-error hidden"></div>
+      <div class="dialog-actions"><button class="secondary-btn" id="cancelSignIn" type="button">Not now</button><button class="primary-btn" id="saveToken" type="button">Continue</button></div>
+      <small>Customer sign-in / account issuance will be connected when the identity service is added. This demo currently accepts issued shopper tokens.</small>
+    </dialog>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
