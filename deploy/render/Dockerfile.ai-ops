@@ -1,7 +1,7 @@
 FROM maven:3.9.11-eclipse-temurin-21 AS build
 WORKDIR /workspace
 COPY . .
-RUN mvn -B -pl ai-ops -am -DskipTests package
+RUN for attempt in 1 2 3 4 5; do mvn -s .mvn/render-settings.xml -B -Dmaven.wagon.http.retryHandler.count=5 -pl ai-ops -am -DskipTests package && exit 0; echo "Maven download/build failed; retrying in $((attempt * 10))s"; sleep $((attempt * 10)); done; exit 1
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
