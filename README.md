@@ -27,6 +27,7 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 - k6 load test with an oversell assertion in [`docs/loadtest.md`](docs/loadtest.md)
 - AI ops copilot and MCP server in [`docs/ai-ops.md`](docs/ai-ops.md)
 - JavaScript storefront in [`docs/frontend.md`](docs/frontend.md)
+- Render free-tier storefront Blueprint in [`render.yaml`](render.yaml), with deployment scope and limitations in [`docs/render-deployment.md`](docs/render-deployment.md)
 - Chaos drills and DLQ replay in [`docs/chaos.md`](docs/chaos.md)
 - Helm chart in [`docs/helm.md`](docs/helm.md)
 - Single-VM Compose deployment with Caddy HTTPS in [`docs/deployment.md`](docs/deployment.md)
