@@ -45,7 +45,9 @@ public class WaitingRoom {
             }
             return Admission.queued(position + 1, 1);
         } catch (RuntimeException ex) {
-            return Admission.queued(1, 1);
+            // Redis is an optimization for admission ordering, not the source of inventory truth.
+            // Let PostgreSQL's conditional stock update make the final reservation decision.
+            return Admission.allowed();
         }
     }
 

@@ -22,11 +22,11 @@ public class RateLimiter {
 
     public boolean allowUser(String userId, boolean catalog) {
         int limit = catalog ? properties.catalogUserRateLimitPerSecond() : properties.userRateLimitPerSecond();
-        return allow("gw:rl:user:" + userId, limit, catalog);
+        return allow("gw:rl:user:" + userId, limit, true);
     }
 
     public boolean allowIp(String ip) {
-        return allowIp(ip, false);
+        return allowIp(ip, true);
     }
 
     public boolean allowIp(String ip, boolean failOpen) {

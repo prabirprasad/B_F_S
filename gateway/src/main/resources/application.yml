@@ -27,7 +27,7 @@ management:
         enabled: true
   health:
     redis:
-      enabled: true
+      enabled: false
   metrics:
     tags:
       application: ${spring.application.name}
