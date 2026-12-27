@@ -62,6 +62,21 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
         try {
+            // Catalogue remains public, but a valid optional bearer token still enables per-user throttling.
+            if ("GET".equalsIgnoreCase(request.getMethod())
+                    && request.getRequestURI().matches("^/api/stores/[^/]+/products$")) {
+                String authorization = request.getHeader("Authorization");
+                if (authorization != null && !authorization.isBlank()) {
+                    try {
+                        request.setAttribute(USER_ID_ATTRIBUTE,
+                                tokens.requireUserId(BearerTokens.extract(authorization)));
+                    } catch (InvalidTokenException ignored) {
+                        // Invalid optional credentials must not make a public catalogue unavailable.
+                    }
+                }
+                filterChain.doFilter(request, response);
+                return;
+            }
             String token = BearerTokens.extract(request.getHeader("Authorization"));
             String userId = tokens.requireUserId(token);
             request.setAttribute(USER_ID_ATTRIBUTE, userId);
