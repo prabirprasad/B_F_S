@@ -46,7 +46,9 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
         if ("POST".equalsIgnoreCase(request.getMethod()) && "/api/payments/webhook".equals(path)) {
             return true;
         }
-        return "POST".equalsIgnoreCase(request.getMethod()) && "/api/eval/setup".equals(path);
+        // The read-only storefront catalogue is public. All write and order routes stay authenticated.
+        return "GET".equalsIgnoreCase(request.getMethod())
+                && path.matches("^/api/stores/[^/]+/products$");
     }
 
     @Override
