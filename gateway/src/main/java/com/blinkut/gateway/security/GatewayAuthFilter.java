@@ -47,8 +47,12 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
             return true;
         }
         // The read-only storefront catalogue is public. All write and order routes stay authenticated.
-        return "GET".equalsIgnoreCase(request.getMethod())
-                && path.matches("^/api/stores/[^/]+/products$");
+        if ("GET".equalsIgnoreCase(request.getMethod())
+                && path.matches("^/api/stores/[^/]+/products$")) {
+            return true;
+        }
+        // The evaluation endpoint performs destructive resets and validates its own admin secret.
+        return "POST".equalsIgnoreCase(request.getMethod()) && "/api/eval/setup".equals(path);
     }
 
     @Override
