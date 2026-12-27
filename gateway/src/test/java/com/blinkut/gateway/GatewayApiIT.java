@@ -86,14 +86,15 @@ class GatewayApiIT {
     ObjectMapper objectMapper;
 
     @Test
-    void rejectsMissingToken() {
+    void allowsAnonymousCatalogueRead() {
         ResponseEntity<Map> response = rest.exchange(
                 "/api/stores/store-1/products",
                 HttpMethod.GET,
                 new HttpEntity<>(new HttpHeaders()),
                 Map.class
         );
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).containsKey("products");
     }
 
     @Test
@@ -111,17 +112,23 @@ class GatewayApiIT {
                 new HttpEntity<>(bearer(token)),
                 String.class
         );
-        ResponseEntity<Map> third = rest.exchange(
+        ResponseEntity<String> third = rest.exchange(
+                "/api/stores/store-1/products",
+                HttpMethod.GET,
+                new HttpEntity<>(new HttpHeaders()),
+                String.class
+        );
+        ResponseEntity<String> fourth = rest.exchange(
                 "/api/stores/store-1/products",
                 HttpMethod.GET,
                 new HttpEntity<>(bearer(token)),
-                Map.class
+                String.class
         );
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(third.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-        assertThat(third.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
-        assertThat(third.getBody()).containsEntry("code", "RATE_LIMITED");
+        assertThat(third.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(fourth.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(fourth.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
     }
 
     @Test

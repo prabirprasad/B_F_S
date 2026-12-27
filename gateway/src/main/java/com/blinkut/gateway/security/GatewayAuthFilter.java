@@ -46,6 +46,15 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
         if ("POST".equalsIgnoreCase(request.getMethod()) && "/api/payments/webhook".equals(path)) {
             return true;
         }
+        // Anonymous catalogue reads are public. If an optional bearer token is supplied,
+        // run this filter so a valid token can populate the user ID for per-user throttling.
+        if ("GET".equalsIgnoreCase(request.getMethod())
+                && path.matches("^/api/stores/[^/]+/products$")
+                && (request.getHeader("Authorization") == null
+                || request.getHeader("Authorization").isBlank())) {
+            return true;
+        }
+        // The evaluation endpoint is intentionally unauthenticated at the gateway; the service exposes it only when EVAL_ENABLED=true.
         return "POST".equalsIgnoreCase(request.getMethod()) && "/api/eval/setup".equals(path);
     }
 
@@ -56,6 +65,21 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
         try {
+            // Catalogue remains public, but a valid optional bearer token still enables per-user throttling.
+            if ("GET".equalsIgnoreCase(request.getMethod())
+                    && request.getRequestURI().matches("^/api/stores/[^/]+/products$")) {
+                String authorization = request.getHeader("Authorization");
+                if (authorization != null && !authorization.isBlank()) {
+                    try {
+                        request.setAttribute(USER_ID_ATTRIBUTE,
+                                tokens.requireUserId(BearerTokens.extract(authorization)));
+                    } catch (InvalidTokenException ignored) {
+                        // Invalid optional credentials must not make a public catalogue unavailable.
+                    }
+                }
+                filterChain.doFilter(request, response);
+                return;
+            }
             String token = BearerTokens.extract(request.getHeader("Authorization"));
             String userId = tokens.requireUserId(token);
             request.setAttribute(USER_ID_ATTRIBUTE, userId);

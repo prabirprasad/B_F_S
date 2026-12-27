@@ -94,9 +94,13 @@ class CatalogApiIT {
     }
 
     @Test
-    void rejectsMissingToken() {
-        ResponseEntity<Map> response = rest.getForEntity("/api/stores/store-cat/products", Map.class);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    void allowsAnonymousCatalogueRead() {
+        ResponseEntity<StoreProductsResponse> response = rest.getForEntity(
+                "/api/stores/store-cat/products",
+                StoreProductsResponse.class
+        );
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
     }
 
     private void publishStock(String storeId, String productId, int available, long version) throws Exception {

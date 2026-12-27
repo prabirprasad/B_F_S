@@ -19,7 +19,7 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 - Catalog CQRS read model with Redis cache and `GET /api/stores/{storeId}/products`
 - Checkout saga: `POST /api/checkout`, `GET /api/orders/{id}`, signed `POST /api/payments/webhook`
 - Payment mock with delayed, signed, sometimes failing, dropped, or duplicated webhooks
-- Gateway on `:8084` with Bearer auth, Redis rate limits, waiting room, bulkheads, and `429` + `Retry-After`
+- Gateway on `:8084` with public read-only catalogue access, Bearer-authenticated writes/orders, Redis rate limits, waiting room, bulkheads, and `429` + `Retry-After`
 - Notification worker on `:8085` consuming order and inventory events, with retries and `notify.dlq.v1`
 - OpenAPI for the inventory, catalog, checkout, payment, gateway, and notification HTTP surfaces
 - Prometheus metrics, JSON access logs, and a Grafana dashboard
@@ -27,8 +27,10 @@ The working specification is [`CONTEXT.txt`](CONTEXT.txt).
 - k6 load test with an oversell assertion in [`docs/loadtest.md`](docs/loadtest.md)
 - AI ops copilot and MCP server in [`docs/ai-ops.md`](docs/ai-ops.md)
 - JavaScript storefront in [`docs/frontend.md`](docs/frontend.md)
+- Render free-tier storefront Blueprint in [`render.yaml`](render.yaml), with deployment scope and limitations in [`docs/render-deployment.md`](docs/render-deployment.md)
 - Chaos drills and DLQ replay in [`docs/chaos.md`](docs/chaos.md)
 - Helm chart in [`docs/helm.md`](docs/helm.md)
+- Single-VM Compose deployment with Caddy HTTPS in [`docs/deployment.md`](docs/deployment.md)
 - Nearest-store fulfilment and restock suggestions in [`docs/bonus.md`](docs/bonus.md)
 - Reviewer walkthrough notes in [`docs/walkthrough.md`](docs/walkthrough.md)
 
@@ -110,15 +112,15 @@ Public traffic goes to the gateway at `http://localhost:8084`. Inventory listens
 - Grafana: `http://localhost:3000`
 - Storefront: `http://localhost:5173`
 
-`EVAL_ENABLED` defaults to `false`. Set `EVAL_ENABLED=true` locally and on the eval deployment so `POST /api/eval/setup` is registered.
+`EVAL_ENABLED` defaults to `false`. Enable it only in a private evaluation environment: `POST /api/eval/setup` resets inventory and issues shopper tokens. Never enable this destructive endpoint on the public storefront deployment.
 
 ## Required contracts in this section
 
 ### `GET /api/stores/{storeId}/products`
 
-Served by the gateway on port `8084`. Header: `Authorization: Bearer <token>`
+Served by the gateway on port `8084`. **Public read-only endpoint; no shopper token is required.**
 
-Returns the cached read model. `available` may lag inventory by seconds. This path never writes stock.
+The gateway and catalog service apply IP-based rate limiting. Returns the cached read model. `available` may lag inventory by seconds. This path never writes stock. All reservation, checkout, and order routes still require a valid shopper Bearer token.
 
 ```json
 {
@@ -232,7 +234,7 @@ See [`.env.example`](.env.example). Important flags:
 
 | Variable | Purpose |
 | --- | --- |
-| `EVAL_ENABLED` | Registers `POST /api/eval/setup` |
+| `EVAL_ENABLED` | Registers `POST /api/eval/setup`; keep false on public deployments |
 | `TOKEN_SECRET` | HMAC secret for shopper tokens |
 | `INTERNAL_TOKEN` | Shared secret for `/internal/**` |
 | `RESERVATION_TTL_SECONDS` | Active hold lifetime, default `300` |

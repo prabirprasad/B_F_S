@@ -3,7 +3,7 @@ image:
   tag: "0.1.0"
   pullPolicy: IfNotPresent
 
-evalEnabled: true
+evalEnabled: false
 tokenSecret: dev-token-secret-change-me-please-32b
 internalToken: dev-internal-token
 paymentWebhookSecret: whsec_aiopen_r2_test
