@@ -1,6 +1,5 @@
 server:
   port: ${CATALOG_PORT:8082}
-
 spring:
   application:
     name: catalog-service
@@ -36,7 +35,7 @@ spring:
     listener:
       ack-mode: record
       observation-enabled: true
-
+      auto-startup: ${KAFKA_LISTENERS_ENABLED:true}
 management:
   endpoints:
     web:
@@ -55,13 +54,11 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
-
 springdoc:
   api-docs:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
-
 blinkut:
   catalog:
     token-secret: ${TOKEN_SECRET:dev-token-secret-change-me-please-32b}
@@ -70,7 +67,6 @@ blinkut:
     lag-threshold-seconds: ${CATALOG_LAG_THRESHOLD_SECONDS:5}
     default-price: ${CATALOG_DEFAULT_PRICE:19900}
     inventory-topic: inventory.events.v1
-
 logging:
   level:
     root: INFO
