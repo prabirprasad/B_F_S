@@ -5,7 +5,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "blinkut.gateway")
 public record GatewayProperties(
         boolean evalEnabled,
-        String evalAdminToken,
         String tokenSecret,
         long tokenTtlSeconds,
         String internalToken,
