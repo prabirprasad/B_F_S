@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/premium-storefront
+      - feat/render-postgres-event-transport
   pull_request:
     branches:
       - main
@@ -39,6 +40,8 @@ jobs:
         run: |
           npm ci --prefix frontend
           npm run build --prefix frontend
+      - name: Validate Render Blueprint YAML
+        run: ruby -e 'require "yaml"; YAML.load_file("render.yaml")'
       - name: Validate deployment Compose files
         run: |
           cp .env.example .env
