@@ -1,13 +1,12 @@
 server:
   port: ${NOTIFY_PORT:8085}
-
 spring:
   application:
     name: notification-worker
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/blinkut}
-    username: ${SPRING_DATASOURCE_USERNAME:blinkut}
-    password: ${SPRING_DATASOURCE_PASSWORD:blinkut}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:blinkut}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USER:blinkut}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:blinkut}}
     hikari:
       maximum-pool-size: 16
       minimum-idle: 2
@@ -33,13 +32,13 @@ spring:
     listener:
       ack-mode: record
       observation-enabled: true
+      auto-startup: ${KAFKA_LISTENERS_ENABLED:true}
     producer:
       acks: all
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       properties:
         enable.idempotence: true
-
 management:
   endpoints:
     web:
@@ -55,13 +54,11 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
-
 springdoc:
   api-docs:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
-
 blinkut:
   notify:
     internal-token: ${INTERNAL_TOKEN:dev-internal-token}
@@ -71,7 +68,6 @@ blinkut:
     max-attempts: ${NOTIFY_MAX_ATTEMPTS:5}
     retry-sweep-ms: 2000
     fail-send: ${NOTIFY_FAIL_SEND:false}
-
 logging:
   level:
     root: INFO

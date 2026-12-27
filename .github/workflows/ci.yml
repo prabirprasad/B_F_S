@@ -1,19 +1,23 @@
 name: Blinkut CI
+# CI also verifies the PostgreSQL event transport and Render free-tier blueprint.
+# Last reviewed: transport condition escaping and JDBC auto-configuration exclusions for non-database services.
 
 on:
   push:
     branches:
       - main
       - feat/premium-storefront
+      - feat/render-postgres-event-transport
   pull_request:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: blinkut-ci-${{ github.ref }}
+  group: blinkut-ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -39,6 +43,8 @@ jobs:
         run: |
           npm ci --prefix frontend
           npm run build --prefix frontend
+      - name: Validate Render Blueprint YAML
+        run: ruby -e 'require "yaml"; YAML.load_file("render.yaml")'
       - name: Validate deployment Compose files
         run: |
           cp .env.example .env

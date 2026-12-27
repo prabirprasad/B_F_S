@@ -1,12 +1,178 @@
+# Render free-tier demo deployment for Blinkut.
+# All seven Spring Boot services remain separate. Kafka is retained for local/VM
+# deployments; BLINKUT_TRANSPORT=postgres selects the durable PostgreSQL event queue.
+envVarGroups:
+  - name: blinkut-shared-secrets
+    envVars:
+      - key: TOKEN_SECRET
+        generateValue: true
+      - key: INTERNAL_TOKEN
+        generateValue: true
+      - key: PAYMENT_WEBHOOK_SECRET
+        value: whsec_aiopen_r2_test
+
 services:
   - type: web
     name: blinkut-storefront-preview
     runtime: static
     repo: https://github.com/prabirprasad/B_F_S
-    branch: feat/premium-storefront
+    branch: feat/render-postgres-event-transport
     rootDir: frontend
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
     envVars:
       - key: VITE_DEMO_MODE
         value: "true"
+
+  - type: keyvalue
+    name: blinkut-cache
+    region: singapore
+    plan: free
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []
+
+  - type: web
+    name: blinkut-inventory-api
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerContext: .
+    dockerfilePath: deploy/render/Dockerfile.inventory-service
+    healthCheckPath: /actuator/health
+    envVars:
+      - fromGroup: blinkut-shared-secrets
+      - key: INVENTORY_PORT
+        value: "10000"
+      - key: DATABASE_URL
+        fromDatabase: { name: blinkut-db, property: connectionString }
+      - key: BLINKUT_TRANSPORT
+        value: postgres
+      - key: EVAL_ENABLED
+        value: "false"
+      - key: OUTBOX_RELAY_ENABLED
+        value: "true"
+
+  - type: web
+    name: blinkut-catalog-api
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerContext: .
+    dockerfilePath: deploy/render/Dockerfile.catalog-service
+    healthCheckPath: /actuator/health
+    envVars:
+      - fromGroup: blinkut-shared-secrets
+      - key: CATALOG_PORT
+        value: "10000"
+      - key: DATABASE_URL
+        fromDatabase: { name: blinkut-db, property: connectionString }
+      - key: BLINKUT_TRANSPORT
+        value: postgres
+      - key: KAFKA_LISTENERS_ENABLED
+        value: "false"
+      - key: REDIS_HOST
+        fromService: { name: blinkut-cache, type: keyvalue, property: host }
+      - key: REDIS_PORT
+        fromService: { name: blinkut-cache, type: keyvalue, property: port }
+
+  - type: web
+    name: blinkut-payment-mock
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerContext: .
+    dockerfilePath: deploy/render/Dockerfile.payment-mock
+    healthCheckPath: /actuator/health
+    envVars:
+      - fromGroup: blinkut-shared-secrets
+      - key: PAYMENT_PORT
+        value: "10000"
+      - key: DATABASE_URL
+        fromDatabase: { name: blinkut-db, property: connectionString }
+      - key: CHECKOUT_WEBHOOK_URL
+        value: https://blinkut-checkout-api.onrender.com/api/payments/webhook
+
+  - type: web
+    name: blinkut-checkout-api
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerContext: .
+    dockerfilePath: deploy/render/Dockerfile.checkout-service
+    healthCheckPath: /actuator/health
+    envVars:
+      - fromGroup: blinkut-shared-secrets
+      - key: CHECKOUT_PORT
+        value: "10000"
+      - key: DATABASE_URL
+        fromDatabase: { name: blinkut-db, property: connectionString }
+      - key: BLINKUT_TRANSPORT
+        value: postgres
+      - key: INVENTORY_BASE_URL
+        value: https://blinkut-inventory-api.onrender.com
+      - key: PAYMENT_BASE_URL
+        value: https://blinkut-payment-mock.onrender.com
+
+  - type: web
+    name: blinkut-notifications
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerContext: .
+    dockerfilePath: deploy/render/Dockerfile.notification-worker
+    healthCheckPath: /actuator/health
+    envVars:
+      - fromGroup: blinkut-shared-secrets
+      - key: NOTIFY_PORT
+        value: "10000"
+      - key: DATABASE_URL
+        fromDatabase: { name: blinkut-db, property: connectionString }
+      - key: BLINKUT_TRANSPORT
+        value: postgres
+      - key: KAFKA_LISTENERS_ENABLED
+        value: "false"
+
+  - type: web
+    name: blinkut-ai-ops
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerContext: .
+    dockerfilePath: deploy/render/Dockerfile.ai-ops
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: AI_OPS_PORT
+        value: "10000"
+
+  - type: web
+    name: blinkut-gateway
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerContext: .
+    dockerfilePath: deploy/render/Dockerfile.gateway
+    healthCheckPath: /actuator/health
+    envVars:
+      - fromGroup: blinkut-shared-secrets
+      - key: GATEWAY_PORT
+        value: "10000"
+      - key: INVENTORY_BASE_URL
+        value: https://blinkut-inventory-api.onrender.com
+      - key: CATALOG_BASE_URL
+        value: https://blinkut-catalog-api.onrender.com
+      - key: CHECKOUT_BASE_URL
+        value: https://blinkut-checkout-api.onrender.com
+      - key: EVAL_ENABLED
+        value: "false"
+      - key: REDIS_HOST
+        fromService: { name: blinkut-cache, type: keyvalue, property: host }
+      - key: REDIS_PORT
+        fromService: { name: blinkut-cache, type: keyvalue, property: port }
+
+databases:
+  - name: blinkut-db
+    databaseName: blinkut
+    user: blinkut
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"

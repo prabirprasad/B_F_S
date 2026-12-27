@@ -1,13 +1,12 @@
 server:
   port: ${CHECKOUT_PORT:8081}
-
 spring:
   application:
     name: checkout-service
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/blinkut}
-    username: ${SPRING_DATASOURCE_USERNAME:blinkut}
-    password: ${SPRING_DATASOURCE_PASSWORD:blinkut}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:blinkut}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USER:blinkut}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:blinkut}}
     hikari:
       maximum-pool-size: 32
       minimum-idle: 4
@@ -33,7 +32,6 @@ spring:
         enable.idempotence: true
         max.in.flight.requests.per.connection: 5
         delivery.timeout.ms: 120000
-
 management:
   endpoints:
     web:
@@ -50,13 +48,11 @@ management:
       percentiles-histogram:
         http.server.requests: true
         blinkut.checkout.latency: true
-
 springdoc:
   api-docs:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
-
 blinkut:
   checkout:
     token-secret: ${TOKEN_SECRET:dev-token-secret-change-me-please-32b}
@@ -74,7 +70,6 @@ blinkut:
     outbox-relay-batch-size: 100
     orders-topic: checkout.orders.v1
     orders-topic-partitions: 12
-
 logging:
   level:
     root: INFO
