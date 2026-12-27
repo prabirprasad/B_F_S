@@ -1,4 +1,4 @@
-const API_BASE = '';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 export class ApiError extends Error {
   constructor(message, { status, code, correlationId, retryAfter, position }) {
@@ -13,12 +13,8 @@ export class ApiError extends Error {
 
 export async function api(path, { method = 'GET', token, body, headers = {} } = {}) {
   const requestHeaders = { ...headers };
-  if (token) {
-    requestHeaders.Authorization = `Bearer ${token}`;
-  }
-  if (body !== undefined) {
-    requestHeaders['Content-Type'] = 'application/json';
-  }
+  if (token) requestHeaders.Authorization = `Bearer ${token}`;
+  if (body !== undefined) requestHeaders['Content-Type'] = 'application/json';
   const response = await fetch(`${API_BASE}${path}`, {
     method,
     headers: requestHeaders,
@@ -41,9 +37,6 @@ export async function api(path, { method = 'GET', token, body, headers = {} } = 
 }
 
 function safeJson(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return { message: text };
-  }
+  try { return JSON.parse(text); }
+  catch { return { message: text }; }
 }
