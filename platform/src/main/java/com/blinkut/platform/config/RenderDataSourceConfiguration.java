@@ -33,8 +33,8 @@ public class RenderDataSourceConfiguration {
 
         HikariDataSource dataSource = new HikariDataSource();
         dataSource.setJdbcUrl(jdbcUrl);
-        dataSource.setUsername(URLDecoder.decode(credentials[0], StandardCharsets.UTF_8));
-        dataSource.setPassword(URLDecoder.decode(credentials[1], StandardCharsets.UTF_8));
+        dataSource.setUsername(URLDecoder.decode(credentials[0].replace("+", "%2B"), StandardCharsets.UTF_8));
+        dataSource.setPassword(URLDecoder.decode(credentials[1].replace("+", "%2B"), StandardCharsets.UTF_8));
         dataSource.setMaximumPoolSize(10);
         dataSource.setMinimumIdle(1);
         dataSource.setConnectionTimeout(10000);
