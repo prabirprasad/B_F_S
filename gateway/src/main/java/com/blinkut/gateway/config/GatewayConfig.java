@@ -36,6 +36,7 @@ public class GatewayConfig {
         config.setAllowedOriginPatterns(List.of(
                 "https://b-f-s-ruddy.vercel.app",
                 "https://*.vercel.app",
+                "https://blinkut-storefront-preview-36g1.onrender.com",
                 "http://localhost:*",
                 "http://127.0.0.1:*"
         ));
