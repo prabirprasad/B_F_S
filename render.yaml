@@ -112,8 +112,6 @@ services:
         value: https://blinkut-inventory-api.onrender.com
       - key: PAYMENT_BASE_URL
         value: https://blinkut-payment-mock.onrender.com
-      - key: PAYMENT_WEBHOOK_SECRET
-        value: whsec_aiopen_r2_test
 
   - type: web
     name: blinkut-notifications
