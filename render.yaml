@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: blinkut-storefront
+    runtime: static
+    repo: https://github.com/prabirprasad/B_F_S
+    branch: feat/premium-storefront
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false
