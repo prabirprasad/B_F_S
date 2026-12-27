@@ -91,8 +91,6 @@ services:
         fromDatabase: { name: blinkut-db, property: connectionString }
       - key: CHECKOUT_WEBHOOK_URL
         value: https://blinkut-checkout-api.onrender.com/api/payments/webhook
-      - key: PAYMENT_WEBHOOK_SECRET
-        value: whsec_aiopen_r2_test
 
   - type: web
     name: blinkut-checkout-api
