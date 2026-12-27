@@ -2,6 +2,9 @@ server:
   port: ${GATEWAY_PORT:8084}
 
 spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
   application:
     name: gateway
   data:
