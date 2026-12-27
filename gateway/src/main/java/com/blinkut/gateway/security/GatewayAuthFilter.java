@@ -46,9 +46,12 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
         if ("POST".equalsIgnoreCase(request.getMethod()) && "/api/payments/webhook".equals(path)) {
             return true;
         }
-        // The read-only storefront catalogue is public. All write and order routes stay authenticated.
+        // Anonymous catalogue reads are public. If an optional bearer token is supplied,
+        // run this filter so a valid token can populate the user ID for per-user throttling.
         if ("GET".equalsIgnoreCase(request.getMethod())
-                && path.matches("^/api/stores/[^/]+/products$")) {
+                && path.matches("^/api/stores/[^/]+/products$")
+                && (request.getHeader("Authorization") == null
+                || request.getHeader("Authorization").isBlank())) {
             return true;
         }
         // The evaluation endpoint is intentionally unauthenticated at the gateway; the service exposes it only when EVAL_ENABLED=true.
