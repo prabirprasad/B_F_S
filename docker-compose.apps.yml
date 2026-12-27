@@ -42,6 +42,8 @@ services:
       EVAL_ENABLED: ${EVAL_ENABLED:-false}
       LOG_DIR: /tmp/logs
     expose: ["8080"]
+    ports:
+      - "127.0.0.1:8080:8080"
     volumes: [app-logs:/tmp/logs]
     depends_on:
       postgres: { condition: service_healthy }
