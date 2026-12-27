@@ -44,7 +44,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 
 @RestController
 @Tag(name = "Gateway")
@@ -95,7 +95,7 @@ public class GatewayController {
         }
         try {
             return proxy.forward(properties.catalogBaseUrl(), properties.catalogReadTimeoutMs(), request, null);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(errorBytes(ErrorCode.INTERNAL_ERROR, "Catalog unavailable"));
@@ -121,7 +121,7 @@ public class GatewayController {
         }
         try {
             return proxy.forward(properties.inventoryBaseUrl(), properties.inventoryReadTimeoutMs(), request, null);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             return tooManyRequests(properties.retryAfterSeconds());
         } finally {
             bulkheads.releaseInventory();
@@ -159,7 +159,7 @@ public class GatewayController {
                 metrics.reserveShed();
             }
             return response;
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             metrics.reserveShed();
             return tooManyRequests(properties.retryAfterSeconds());
         } finally {
@@ -215,7 +215,7 @@ public class GatewayController {
                 metrics.reserveShed();
             }
             return response;
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             metrics.reserveShed();
             return tooManyRequests(properties.retryAfterSeconds());
         } finally {
@@ -253,7 +253,7 @@ public class GatewayController {
                 metrics.checkoutShed();
             }
             return response;
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             metrics.checkoutShed();
             return tooManyRequests(properties.retryAfterSeconds());
         } finally {
@@ -276,7 +276,7 @@ public class GatewayController {
         }
         try {
             return proxy.forward(properties.checkoutBaseUrl(), properties.checkoutReadTimeoutMs(), request, null);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             return tooManyRequests(properties.retryAfterSeconds());
         } finally {
             bulkheads.releaseCheckout();
@@ -290,7 +290,7 @@ public class GatewayController {
     public ResponseEntity<byte[]> webhook(@RequestBody byte[] body, HttpServletRequest request) {
         try {
             return proxy.forward(properties.checkoutBaseUrl(), properties.checkoutReadTimeoutMs(), request, body);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(errorBytes(ErrorCode.INTERNAL_ERROR, "Checkout unavailable"));
@@ -311,7 +311,7 @@ public class GatewayController {
         }
         try {
             return proxy.forward(properties.inventoryBaseUrl(), properties.inventoryReadTimeoutMs(), request, body);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(errorBytes(ErrorCode.INTERNAL_ERROR, "Inventory unavailable"));
