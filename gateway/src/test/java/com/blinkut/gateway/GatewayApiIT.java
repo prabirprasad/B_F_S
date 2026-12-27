@@ -118,9 +118,17 @@ class GatewayApiIT {
                 new HttpEntity<>(new HttpHeaders()),
                 String.class
         );
+        ResponseEntity<String> fourth = rest.exchange(
+                "/api/stores/store-1/products",
+                HttpMethod.GET,
+                new HttpEntity<>(bearer(token)),
+                String.class
+        );
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(third.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(fourth.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(fourth.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
     }
 
     @Test
