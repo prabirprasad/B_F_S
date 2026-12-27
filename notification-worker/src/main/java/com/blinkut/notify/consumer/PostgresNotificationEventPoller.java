@@ -10,7 +10,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnProperty(name = "BLINKUT_TRANSPORT", havingValue = "postgres")
+@ConditionalOnProperty(name = "blinkut.transport", havingValue = "postgres")
 public class PostgresNotificationEventPoller {
     private final PostgresEventBus bus;
     private final ObjectMapper mapper;
