@@ -141,7 +141,7 @@ services:
       CATALOG_BASE_URL: http://catalog-service:8082
       LOG_DIR: /tmp/logs
     ports:
-      - "${GATEWAY_BIND:-0.0.0.0}:${GATEWAY_PORT:-8084}:8084"
+      - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-8084}:8084"
     volumes: [app-logs:/tmp/logs]
     depends_on:
       redis: { condition: service_healthy }
@@ -149,5 +149,23 @@ services:
       catalog-service: { condition: service_started }
       checkout-service: { condition: service_started }
 
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    environment:
+      BLINKUT_DOMAIN: ${BLINKUT_DOMAIN:?Set BLINKUT_DOMAIN to your DNS name}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - gateway
+
 volumes:
   app-logs:
+  caddy-data:
+  caddy-config:
