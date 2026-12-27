@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Component
-@ConditionalOnBean(DataSource.class)
+@ConditionalOnProperty(prefix = "spring.datasource", name = "url")
 public class PostgresEventBus {
     private final JdbcTemplate jdbc;
 
