@@ -32,6 +32,6 @@ The frontend defaults to a same-origin API when this variable is empty.
 - Show waiting-room position and retry after `429`.
 - Poll `GET /api/orders/{id}` until `CONFIRMED` or `FAILED`.
 
-The current backend has token validation and an evaluation-only token issuer, but no customer registration or login provider yet. The storefront therefore accepts a previously issued shopper token for the protected actions. Do not enable `POST /api/eval/setup` on a public deployment: it resets stock and is intended only for private evaluation. When enabled privately, it requires the server-side `EVAL_ADMIN_TOKEN` in the `X-Eval-Admin-Token` header.
+The current backend has token validation and an evaluation-only token issuer, but no customer registration or login provider yet. The storefront therefore accepts a previously issued shopper token for the protected actions. Do not enable `POST /api/eval/setup` on a public deployment: it resets stock and is intended only for private evaluation. When enabled privately, it is exposed by the `EVAL_ENABLED=true` environment flag. The hook is destructive: it resets the selected product's stock and issues evaluation tokens. Do not enable it on a public deployment.
 
 Catalog `available` is a cached read model and can lag inventory. A successful reserve is decided by the inventory service, not by the catalogue display.
