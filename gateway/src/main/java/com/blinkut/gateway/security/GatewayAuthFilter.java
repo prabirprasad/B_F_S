@@ -51,7 +51,7 @@ public class GatewayAuthFilter extends OncePerRequestFilter {
                 && path.matches("^/api/stores/[^/]+/products$")) {
             return true;
         }
-        // The evaluation endpoint performs destructive resets and validates its own admin secret.
+        // The evaluation endpoint is intentionally unauthenticated at the gateway; the service exposes it only when EVAL_ENABLED=true.
         return "POST".equalsIgnoreCase(request.getMethod()) && "/api/eval/setup".equals(path);
     }
 
