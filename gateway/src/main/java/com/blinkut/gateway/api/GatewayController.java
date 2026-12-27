@@ -35,6 +35,8 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.MDC;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -305,6 +307,17 @@ public class GatewayController {
     public ResponseEntity<byte[]> evalSetup(@RequestBody byte[] body, HttpServletRequest request) {
         if (!properties.evalEnabled()) {
             throw ApiException.notFound("Not found");
+        }
+        String configuredAdminToken = properties.evalAdminToken();
+        String suppliedAdminToken = request.getHeader("X-Eval-Admin-Token");
+        if (configuredAdminToken == null || configuredAdminToken.isBlank()
+                || suppliedAdminToken == null
+                || !MessageDigest.isEqual(
+                        configuredAdminToken.getBytes(StandardCharsets.UTF_8),
+                        suppliedAdminToken.getBytes(StandardCharsets.UTF_8))) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(errorBytes(ErrorCode.UNAUTHORIZED, "Evaluation admin token required"));
         }
         if (!rateLimiter.allowIp(clientIp(request))) {
             return tooManyRequests(properties.retryAfterSeconds());
