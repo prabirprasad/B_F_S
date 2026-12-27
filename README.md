@@ -110,7 +110,7 @@ Public traffic goes to the gateway at `http://localhost:8084`. Inventory listens
 - Grafana: `http://localhost:3000`
 - Storefront: `http://localhost:5173`
 
-`EVAL_ENABLED` defaults to `false`. Enable it only in a private evaluation environment: `POST /api/eval/setup` resets inventory and issues shopper tokens. Requests must include `X-Eval-Admin-Token`, matching the server-only `EVAL_ADMIN_TOKEN`. Never enable this destructive endpoint on the public storefront deployment.
+`EVAL_ENABLED` defaults to `false`. Enable it only in a private evaluation environment: `POST /api/eval/setup` resets inventory and issues shopper tokens. Never enable this destructive endpoint on the public storefront deployment.
 
 ## Required contracts in this section
 
@@ -233,7 +233,6 @@ See [`.env.example`](.env.example). Important flags:
 | Variable | Purpose |
 | --- | --- |
 | `EVAL_ENABLED` | Registers `POST /api/eval/setup`; keep false on public deployments |
-| `EVAL_ADMIN_TOKEN` | Private header secret required by the destructive evaluation setup endpoint |
 | `TOKEN_SECRET` | HMAC secret for shopper tokens |
 | `INTERNAL_TOKEN` | Shared secret for `/internal/**` |
 | `RESERVATION_TTL_SECONDS` | Active hold lifetime, default `300` |
