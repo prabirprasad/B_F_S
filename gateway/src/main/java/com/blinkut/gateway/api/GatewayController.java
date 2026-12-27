@@ -83,10 +83,8 @@ public class GatewayController {
     }
 
     @GetMapping("/api/stores/{storeId}/products")
-    @SecurityRequirement(name = "bearerAuth")
-    @Operation(summary = "List products for a store")
+    @Operation(summary = "List products for a store (public read-only catalogue)")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = StoreProductsResponse.class)))
-    @ApiResponse(responseCode = "401", description = "Missing or invalid token")
     public ResponseEntity<byte[]> products(@PathVariable String storeId, HttpServletRequest request) {
         ResponseEntity<byte[]> limited = guardClient(request, true);
         if (limited != null) {
@@ -333,7 +331,11 @@ public class GatewayController {
 
     private ResponseEntity<byte[]> guardClient(HttpServletRequest request, boolean catalog) {
         String userId = (String) request.getAttribute(GatewayAuthFilter.USER_ID_ATTRIBUTE);
-        if (!rateLimiter.allowIp(clientIp(request), catalog) || !rateLimiter.allowUser(userId, catalog)) {
+        // Public catalogue requests have no user principal; protect them with the IP limiter only.
+        if (!rateLimiter.allowIp(clientIp(request), catalog)) {
+            return tooManyRequests(properties.retryAfterSeconds());
+        }
+        if (userId != null && !rateLimiter.allowUser(userId, catalog)) {
             return tooManyRequests(properties.retryAfterSeconds());
         }
         return null;
