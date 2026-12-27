@@ -2,6 +2,9 @@ server:
   port: ${AI_OPS_PORT:8086}
 
 spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
   application:
     name: ai-ops
   jackson:
