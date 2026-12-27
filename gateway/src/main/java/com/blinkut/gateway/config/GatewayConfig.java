@@ -33,13 +33,7 @@ public class GatewayConfig {
     @Bean
     CorsFilter corsFilter() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of(
-                "https://b-f-s-ruddy.vercel.app",
-                "https://*.vercel.app",
-                "https://blinkut-storefront-preview-36g1.onrender.com",
-                "http://localhost:*",
-                "http://127.0.0.1:*"
-        ));
+        config.setAllowedOriginPatterns(List.of("*"));
         config.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setExposedHeaders(List.of("X-Correlation-Id", "Retry-After"));
