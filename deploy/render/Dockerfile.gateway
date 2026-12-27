@@ -1,7 +1,7 @@
 FROM maven:3.9.11-eclipse-temurin-21 AS build
 WORKDIR /workspace
 COPY . .
-RUN for attempt in 1 2 3 4 5; do mvn -B -Dmaven.wagon.http.retryHandler.count=5 -pl gateway -am -DskipTests package && exit 0; echo "Maven Central request failed; retrying in ${attempt}0s"; sleep $((attempt * 10)); done; exit 1
+RUN mvn -s .mvn/render-settings.xml -B -Dmaven.wagon.http.retryHandler.count=5 -pl gateway -am -DskipTests package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
