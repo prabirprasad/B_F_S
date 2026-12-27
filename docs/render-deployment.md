@@ -1,27 +1,38 @@
-# Render deployment
+# Render deployment (free preview)
 
-## Scope
+## What this Blueprint deploys
 
-This Blueprint deploys the Blinkut JavaScript storefront as a Render Static Site. It does **not** deploy the Spring Boot backend, PostgreSQL, Redis, or Kafka/Redpanda.
+This Blueprint deploys **only the Blinkut static storefront preview** to Render. It does not deploy the Java backend, PostgreSQL, Redis, Redpanda, payment mock, notification worker, or AI Ops service.
 
-The existing backend is a multi-service system. A storefront deployment alone does not make reservation, checkout, or order-status APIs available. Configure `VITE_API_BASE_URL` only after a compatible public API gateway has been deployed.
+The preview uses a small sample catalogue embedded in the frontend. Product names, prices, and stock are illustrative. Reservation, checkout, payment, live inventory, authentication, and order tracking are disabled in this preview. The UI labels this mode so it cannot be mistaken for a live commerce backend.
 
-## Deploy
+This is intentional: the current backend is a multi-service Spring Boot system with PostgreSQL, Redis, and Kafka-compatible Redpanda dependencies. Render's free web services have 512 MB RAM and share 750 free instance hours per workspace per month; free Postgres expires after 30 days and free Key Value is in-memory and may lose data on restart. A full always-on deployment is therefore not a reliable free-tier target. See https://render.com/docs/free.
 
-1. In Render, choose **New → Blueprint**.
-2. Connect `prabirprasad/B_F_S`.
-3. Select branch `feat/premium-storefront`.
-4. Confirm the Blueprint file is `render.yaml`.
-5. Review the resource list. It should contain only the `blinkut-storefront` static site.
-6. Deploy the Blueprint. Static sites are free on Render.
-7. After the first successful build, open the generated `onrender.com` URL.
+## Deploy from the Render dashboard
 
-## API configuration
+1. Open https://dashboard.render.com.
+2. Tap **New** and choose **Blueprint**.
+3. Select the GitHub repository `prabirprasad/B_F_S`.
+4. Select branch `feat/premium-storefront`.
+5. Keep the Blueprint path as `render.yaml` (repository root).
+6. Review the resource list. It should contain exactly one **Static Site** named `blinkut-storefront-preview`.
+7. Confirm the resource is a static site and has no paid compute plan, database, or Key Value resource.
+8. Tap **Apply** / **Deploy Blueprint**.
+9. Wait for the build to finish, then open the generated `onrender.com` URL.
 
-The Blueprint intentionally leaves `VITE_API_BASE_URL` as a dashboard-managed environment variable. Do not set it to the storefront URL. Set it to the public HTTPS base URL of the Blinkut API gateway only after that backend is deployed and its required dependencies are reachable.
+## Build settings in this repository
 
-If it is left blank, the frontend sends API requests to the same origin. Since this Blueprint does not deploy an API, catalogue and checkout actions will not work until the API is configured.
+- Root directory: `frontend`
+- Build command: `npm ci && npm run build`
+- Publish directory: `dist`
+- Build environment: `VITE_DEMO_MODE=true`
 
-## Free-tier cautions
+## Updating the preview
 
-Render static sites are free, but this does not make the multi-service backend free to run. Free Render Postgres expires after 30 days, free web services spin down after 15 minutes idle, and free instance hours are shared across the workspace. Do not add paid services or databases without checking their plan and cost.
+Render watches the selected branch and automatically rebuilds the static site after commits to that branch.
+
+## Connecting a real backend later
+
+When a backend is hosted, configure `VITE_API_BASE_URL` to its public HTTPS base URL and turn off demo mode (`VITE_DEMO_MODE=false`). Do this only after the gateway and all required dependencies/services are deployed and verified. Do not expose `POST /api/eval/setup` publicly; keep `EVAL_ENABLED=false`.
+
+The existing full backend architecture and Docker Compose deployment remain in the repository for local development or a suitable VM/container host. The Render static preview is a UI demonstration, not a load-test or zero-oversell evaluation deployment.
