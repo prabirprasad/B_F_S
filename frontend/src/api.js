@@ -1,4 +1,4 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://blinkut-gateway-36g1.onrender.com').replace(/\/$/, '');
 
 export class ApiError extends Error {
   constructor(message, { status, code, correlationId, retryAfter, position }) {
