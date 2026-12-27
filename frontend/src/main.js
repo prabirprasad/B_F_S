@@ -1,5 +1,6 @@
 import { api, ApiError } from './api.js';
 
+const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
 const storeInput = document.querySelector('#storeId');
 const productsEl = document.querySelector('#products');
 const catalogMeta = document.querySelector('#catalogMeta');
@@ -25,13 +26,39 @@ document.querySelector('#saveToken').addEventListener('click', saveToken);
 searchInput.addEventListener('input', renderProducts);
 storeInput.addEventListener('change', loadProducts);
 
+if (DEMO_MODE) {
+  document.querySelector('#previewNotice').classList.remove('hidden');
+  document.querySelector('#accountButton').disabled = true;
+  document.querySelector('#accountButton').textContent = 'Preview mode';
+  document.querySelector('#accountButton').title = 'Authentication is unavailable in the static preview';
+  document.querySelector('.flash-strip strong').textContent = 'Explore the Blinkut storefront';
+  document.querySelector('.flash-strip div:nth-child(2) span').textContent = 'Sample catalogue · Checkout is disabled in preview mode.';
+  document.querySelector('.stock-note').textContent = 'Sample catalogue';
+}
+
 async function loadProducts() {
   clearError();
   const storeId = storeInput.value.trim();
   if (!storeId) return showError('Enter a store ID to browse its catalogue.');
+
+  if (DEMO_MODE) {
+    products = [
+      { product_id: 'sku-avocado-01', name: 'Fresh Avocado', price: 12900, available: 24 },
+      { product_id: 'sku-milk-01', name: 'Farm Fresh Milk', price: 6800, available: 32 },
+      { product_id: 'sku-apple-01', name: 'Royal Gala Apples', price: 14900, available: 18 },
+      { product_id: 'sku-bread-01', name: 'Whole Wheat Bread', price: 5500, available: 15 },
+      { product_id: 'sku-coffee-01', name: 'Classic Filter Coffee', price: 18900, available: 12 },
+      { product_id: 'sku-cookie-01', name: 'Choco Chip Cookies', price: 9900, available: 21 },
+      { product_id: 'sku-cheese-01', name: 'Creamy Cheese Slices', price: 11500, available: 9 },
+      { product_id: 'sku-orange-01', name: 'Nagpur Oranges', price: 7900, available: 27 }
+    ];
+    catalogMeta.textContent = `Sample products for ${storeId}. Prices and stock are illustrative, not live inventory.`;
+    renderProducts();
+    return;
+  }
+
   productsEl.innerHTML = '<div class="empty-state"><span>⏳</span><strong>Finding the good stuff</strong><p>Refreshing the latest catalogue.</p></div>';
   try {
-    // Catalogue is intentionally public: no shopper token is sent.
     const { payload } = await api(`/api/stores/${encodeURIComponent(storeId)}/products`);
     products = payload.products || [];
     catalogMeta.textContent = `${products.length} products available at ${payload.store_id || storeId}. Stock is a live read-model estimate.`;
@@ -59,7 +86,7 @@ function renderProducts() {
     const emojis = ['🥑','🥛','🍎','🍞','☕','🍪','🧀','🍫','🍊','🥬'];
     const visual = document.createElement('div');
     visual.className = 'product-visual';
-    visual.innerHTML = `<span class="visual-tag">${soldOut ? 'SOLD OUT' : 'FRESH PICK'}</span><span>${emojis[index % emojis.length]}</span>`;
+    visual.innerHTML = `<span class="visual-tag">${soldOut ? 'SOLD OUT' : DEMO_MODE ? 'SAMPLE PICK' : 'FRESH PICK'}</span><span>${emojis[index % emojis.length]}</span>`;
     const name = document.createElement('h3');
     name.textContent = product.name || product.product_id;
     const id = document.createElement('div');
@@ -72,14 +99,14 @@ function renderProducts() {
     price.textContent = formatPrice(product.price);
     const stock = document.createElement('span');
     stock.className = 'stock';
-    stock.textContent = soldOut ? 'Out of stock' : `${available} available`;
+    stock.textContent = soldOut ? 'Out of stock' : DEMO_MODE ? 'Sample stock' : `${available} available`;
     bottom.append(price, stock);
     const button = document.createElement('button');
     button.className = 'reserve-btn';
     button.type = 'button';
-    button.disabled = soldOut;
-    button.textContent = soldOut ? 'Currently unavailable' : 'Reserve this item';
-    button.addEventListener('click', () => startReservation(product.product_id));
+    button.disabled = soldOut || DEMO_MODE;
+    button.textContent = DEMO_MODE ? 'Preview only' : soldOut ? 'Currently unavailable' : 'Reserve this item';
+    if (!DEMO_MODE) button.addEventListener('click', () => startReservation(product.product_id));
     card.append(visual, name, id, bottom, button);
     productsEl.appendChild(card);
   });
