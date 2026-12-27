@@ -1,6 +1,6 @@
 name: Blinkut CI
 # CI also verifies the PostgreSQL event transport and Render free-tier blueprint.
-# Last reviewed: transport condition escaping and JDBC auto-configuration exclusions for non-database services.
+# Last reviewed: catalog health probes bypass shopper auth.
 
 on:
   push:
