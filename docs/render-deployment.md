@@ -1,10 +1,10 @@
-# Render deployment (free preview)
+# Render deployment (free-tier demo)
 
 ## What this Blueprint deploys
 
-This Blueprint deploys **only the Blinkut static storefront preview** to Render. It does not deploy the Java backend, PostgreSQL, Redis, Redpanda, payment mock, notification worker, or AI Ops service.
+This Blueprint deploys the static storefront plus the Spring Boot gateway, inventory, catalog, checkout, payment mock, notification worker, AI Ops service, PostgreSQL, and Key Value. The Render free-tier topology is intended for functional demonstrations, not production flash-sale traffic.
 
-The preview uses a small sample catalogue embedded in the frontend. Product names, prices, and stock are illustrative. Reservation, checkout, payment, live inventory, authentication, and order tracking are disabled in this preview. The UI labels this mode so it cannot be mistaken for a live commerce backend.
+The storefront is configured to use the live gateway (`VITE_DEMO_MODE=false`, `VITE_API_BASE_URL` set to the public gateway URL). Catalogue data is served by the backend. Reservation and checkout routes require a valid shopper Bearer token. There is not yet a customer registration / identity provider; a shopper token must be issued by a trusted operator or identity integration.
 
 This is intentional: the current backend is a multi-service Spring Boot system with PostgreSQL, Redis, and Kafka-compatible Redpanda dependencies. Render's free web services have 512 MB RAM and share 750 free instance hours per workspace per month; free Postgres expires after 30 days and free Key Value is in-memory and may lose data on restart. A full always-on deployment is therefore not a reliable free-tier target. See https://render.com/docs/free.
 
@@ -33,6 +33,6 @@ Render watches the selected branch and automatically rebuilds the static site af
 
 ## Connecting a real backend later
 
-When a backend is hosted, configure `VITE_API_BASE_URL` to its public HTTPS base URL and turn off demo mode (`VITE_DEMO_MODE=false`). Do this only after the gateway and all required dependencies/services are deployed and verified. Do not expose `POST /api/eval/setup` publicly; keep `EVAL_ENABLED=false`.
+The deployed storefront already targets the gateway and uses live catalogue mode. Keep `EVAL_ENABLED=false` on the public deployment. Do not expose `POST /api/eval/setup` publicly; keep `EVAL_ENABLED=false`.
 
 The existing full backend architecture and Docker Compose deployment remain in the repository for local development or a suitable VM/container host. The Render static preview is a UI demonstration, not a load-test or zero-oversell evaluation deployment.
