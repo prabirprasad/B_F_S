@@ -1,0 +1,153 @@
+# Add this file to docker-compose.yml for a single-VM deployment:
+# docker compose -f docker-compose.yml -f docker-compose.apps.yml up -d --build
+#
+# Keep EVAL_ENABLED=false on public deployments. Set strong secrets in .env.
+services:
+  redpanda:
+    command:
+      - redpanda
+      - start
+      - --smp
+      - "1"
+      - --memory
+      - 512M
+      - --overprovisioned
+      - --node-id
+      - "0"
+      - --check=false
+      - --kafka-addr
+      - internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr
+      - internal://redpanda:9092,external://localhost:19092
+    ports:
+      - "${REDPANDA_EXTERNAL_PORT:-19092}:19092"
+
+  prometheus:
+    volumes:
+      - ./docker/prometheus/prometheus-compose.yml:/etc/prometheus/prometheus.yml:ro
+
+  inventory-service:
+    build:
+      context: .
+      args:
+        MODULE: inventory-service
+    restart: unless-stopped
+    environment: &spring-common
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-blinkut}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-blinkut}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-blinkut}
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      TOKEN_SECRET: ${TOKEN_SECRET:?Set TOKEN_SECRET in .env}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in .env}
+      EVAL_ENABLED: ${EVAL_ENABLED:-false}
+      LOG_DIR: /tmp/logs
+    expose: ["8080"]
+    volumes: [app-logs:/tmp/logs]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+
+  catalog-service:
+    build:
+      context: .
+      args:
+        MODULE: catalog-service
+    restart: unless-stopped
+    environment:
+      <<: *spring-common
+      REDIS_HOST: redis
+    expose: ["8082"]
+    volumes: [app-logs:/tmp/logs]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+
+  payment-mock:
+    build:
+      context: .
+      args:
+        MODULE: payment-mock
+    restart: unless-stopped
+    environment:
+      <<: *spring-common
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-whsec_aiopen_r2_test}
+      CHECKOUT_WEBHOOK_URL: http://checkout-service:8081/api/payments/webhook
+    expose: ["8083"]
+    volumes: [app-logs:/tmp/logs]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  checkout-service:
+    build:
+      context: .
+      args:
+        MODULE: checkout-service
+    restart: unless-stopped
+    environment:
+      <<: *spring-common
+      INVENTORY_BASE_URL: http://inventory-service:8080
+      PAYMENT_BASE_URL: http://payment-mock:8083
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-whsec_aiopen_r2_test}
+    expose: ["8081"]
+    volumes: [app-logs:/tmp/logs]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+      inventory-service: { condition: service_started }
+      payment-mock: { condition: service_started }
+
+  notification-worker:
+    build:
+      context: .
+      args:
+        MODULE: notification-worker
+    restart: unless-stopped
+    environment:
+      <<: *spring-common
+    expose: ["8085"]
+    volumes: [app-logs:/tmp/logs]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+
+  ai-ops:
+    build:
+      context: .
+      args:
+        MODULE: ai-ops
+    restart: unless-stopped
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+      LOG_DIR: /tmp/logs
+    expose: ["8086"]
+    volumes: [app-logs:/tmp/logs]
+    depends_on:
+      - prometheus
+
+  gateway:
+    build:
+      context: .
+      args:
+        MODULE: gateway
+    restart: unless-stopped
+    environment:
+      REDIS_HOST: redis
+      TOKEN_SECRET: ${TOKEN_SECRET:?Set TOKEN_SECRET in .env}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Set INTERNAL_TOKEN in .env}
+      EVAL_ENABLED: ${EVAL_ENABLED:-false}
+      INVENTORY_BASE_URL: http://inventory-service:8080
+      CHECKOUT_BASE_URL: http://checkout-service:8081
+      CATALOG_BASE_URL: http://catalog-service:8082
+      LOG_DIR: /tmp/logs
+    ports:
+      - "${GATEWAY_BIND:-0.0.0.0}:${GATEWAY_PORT:-8084}:8084"
+    volumes: [app-logs:/tmp/logs]
+    depends_on:
+      redis: { condition: service_healthy }
+      inventory-service: { condition: service_started }
+      catalog-service: { condition: service_started }
+      checkout-service: { condition: service_started }
+
+volumes:
+  app-logs:
