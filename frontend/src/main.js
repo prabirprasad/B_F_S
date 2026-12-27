@@ -11,6 +11,7 @@ const orderEl = document.querySelector('#order');
 const dialog = document.querySelector('#signInDialog');
 const tokenInput = document.querySelector('#tokenInput');
 const authError = document.querySelector('#authError');
+const demoSignupButton = document.querySelector('#demoSignup');
 
 let products = [];
 let pollTimer = null;
@@ -23,6 +24,7 @@ document.querySelector('#refreshProducts').addEventListener('click', loadProduct
 document.querySelector('#accountButton').addEventListener('click', openSignIn);
 document.querySelector('#cancelSignIn').addEventListener('click', () => dialog.close());
 document.querySelector('#saveToken').addEventListener('click', saveToken);
+demoSignupButton?.addEventListener('click', createDemoAccount);
 searchInput.addEventListener('input', renderProducts);
 storeInput.addEventListener('change', loadProducts);
 
@@ -125,6 +127,39 @@ function openSignIn() {
   tokenInput.value = '';
   authError.classList.add('hidden');
   dialog.showModal();
+}
+
+async function createDemoAccount() {
+  const productId = pendingProductId || products[0]?.product_id;
+  if (!productId) {
+    authError.textContent = 'The catalogue is still loading. Refresh products and try again.';
+    authError.classList.remove('hidden');
+    return;
+  }
+  demoSignupButton.disabled = true;
+  demoSignupButton.textContent = 'Creating…';
+  authError.classList.add('hidden');
+  try {
+    const { payload } = await api('/api/eval/setup', {
+      method: 'POST',
+      body: { store_id: storeInput.value.trim(), product_id: productId, stock: 24, users: 1 }
+    });
+    const token = payload?.users?.[0]?.token;
+    if (!token) throw new Error('The demo account service did not return a shopper token.');
+    shopperToken = token;
+    sessionStorage.setItem('blinkut_shopper_token', token);
+    document.querySelector('#accountButton').textContent = 'Demo account';
+    dialog.close();
+    const nextProductId = pendingProductId || productId;
+    pendingProductId = null;
+    reserve(nextProductId);
+  } catch (err) {
+    authError.textContent = err.message || 'Could not create a demo account. Please retry.';
+    authError.classList.remove('hidden');
+  } finally {
+    demoSignupButton.disabled = false;
+    demoSignupButton.textContent = 'Create demo account';
+  }
 }
 
 function saveToken() {

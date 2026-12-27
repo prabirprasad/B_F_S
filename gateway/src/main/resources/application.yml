@@ -50,10 +50,10 @@ blinkut:
     inventory-base-url: ${INVENTORY_BASE_URL:http://localhost:8080}
     checkout-base-url: ${CHECKOUT_BASE_URL:http://localhost:8081}
     catalog-base-url: ${CATALOG_BASE_URL:http://localhost:8082}
-    connect-timeout-ms: 200
-    catalog-read-timeout-ms: 1000
-    inventory-read-timeout-ms: 2000
-    checkout-read-timeout-ms: 3000
+    connect-timeout-ms: 5000
+    catalog-read-timeout-ms: 8000
+    inventory-read-timeout-ms: 8000
+    checkout-read-timeout-ms: 10000
     user-rate-limit-per-second: ${USER_RATE_LIMIT_PER_SECOND:30}
     ip-rate-limit-per-second: ${IP_RATE_LIMIT_PER_SECOND:200}
     catalog-user-rate-limit-per-second: ${CATALOG_USER_RATE_LIMIT_PER_SECOND:60}

@@ -50,7 +50,7 @@ services:
       - key: BLINKUT_TRANSPORT
         value: postgres
       - key: EVAL_ENABLED
-        value: "false"
+        value: "true"
       - key: OUTBOX_RELAY_ENABLED
         value: "true"
 
@@ -165,7 +165,7 @@ services:
       - key: CHECKOUT_BASE_URL
         value: https://blinkut-checkout-api-36g1.onrender.com
       - key: EVAL_ENABLED
-        value: "false"
+        value: "true"
       - key: REDIS_HOST
         fromService: { name: blinkut-cache, type: keyvalue, property: host }
       - key: REDIS_PORT
