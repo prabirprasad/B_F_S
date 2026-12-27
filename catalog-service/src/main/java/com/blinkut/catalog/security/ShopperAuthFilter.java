@@ -35,8 +35,11 @@ public class ShopperAuthFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         // Skip authentication only for the public, read-only catalogue endpoint.
-        return "GET".equalsIgnoreCase(request.getMethod())
-                && request.getRequestURI().matches("^/api/stores/[^/]+/products$");
+        String path = request.getRequestURI();
+        return ("GET".equalsIgnoreCase(request.getMethod())
+                && path.matches("^/api/stores/[^/]+/products$"))
+                || path.equals("/actuator/health")
+                || path.startsWith("/actuator/health/");
     }
 
     @Override
