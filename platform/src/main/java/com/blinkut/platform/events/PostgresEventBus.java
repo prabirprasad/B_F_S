@@ -1,9 +1,8 @@
 package com.blinkut.platform.events;
 
 import jakarta.annotation.PostConstruct;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
-import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
 
 import java.sql.ResultSet;
